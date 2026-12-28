@@ -113,7 +113,9 @@ export const retractCount = n => 3+Math.floor(seeded(n+197)*3);
 export const PRACTICE_LESSONS=Object.freeze({
   spear:{n:12,start:8,end:15,label:'Spears',hint:'Watch the four sockets. Cross after the spears withdraw.',success:'You crossed after the spears withdrew.'},
   ghost:{n:24,start:18,end:27,label:'Ghost',hint:'Approach the eyes, then stand still until the ghost fades.',success:'You let the ghost fade before passing.'},
-  retract:{n:38,start:34,end:38+retractCount(38)+2,label:'Moving stairs',hint:'Wait on the carpet. Cross while every bare step is extended.',success:'You crossed while every bare step was extended.'}
+  retract:{n:38,start:34,end:38+retractCount(38)+2,label:'Moving stairs',hint:'Wait on the carpet. Cross while every bare step is extended.',success:'You crossed while every bare step was extended.'},
+  sleeper:{n:63,start:57,end:66,label:'The Sleeper',hint:'Move slowly past the giant eye. Pause whenever it opens.',success:'You kept the sleeper\'s eye closed.'},
+  bell:{n:74,start:68,end:77,label:'The Bell',hint:'Approach the bell and wait through three tolls. Hold still on the third.',success:'You stood still through the third toll.'}
 });
 export function retractGroupAt(step,layout=null){
   for(let n=Math.floor(step);n>=Math.max(0,Math.floor(step)-4);n--){
@@ -215,8 +217,11 @@ export class Game {
     this.position=this.segment=this.highest=lesson.start;this.directCamera=true;return true;
   }
   hazards(before=12,after=26){
-    const hazards=hazardsAround(this.position,before,after,this.layout);
-    return this.practice?hazards.filter(h=>h.n===this.practice.n):hazards;
+    if(this.practice){
+      const {n,kind}=this.practice;
+      return n>=this.position-before&&n<=this.position+after?[{n,kind}]:[];
+    }
+    return hazardsAround(this.position,before,after,this.layout);
   }
   reach(step){
     if(this.phase!=='playing'||step<=this.highest)return;

@@ -33,7 +33,7 @@ function lessonHint(){
   }
   if(!game.practice)return '';
   const {kind,n,hint}=game.practice;
-  const passed=kind==='ghost'?game.ghosts.get(n)?.state==='cleared':kind==='spear'?game.position>n+.65:game.position>game.practice.end-2;
+  const passed=kind==='ghost'?game.ghosts.get(n)?.state==='cleared':kind==='spear'?game.position>n+.65:kind==='sleeper'?game.position>n+1.2:kind==='bell'?(game.encounter?.kind==='bell'&&game.encounter.clear)||game.position>n:game.position>game.practice.end-2;
   return passed?'Keep climbing to the upper landing.':hint;
 }
 function updateSound(){

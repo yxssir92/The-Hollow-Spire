@@ -948,7 +948,7 @@ export class Renderer {
     const g=this.g;g.fillStyle='#101010';g.fillRect(0,0,W,this.H);
     const spanUp=Math.min(24,Math.ceil(this.H/RISE+10));
     const from=Math.max(this.game.practice?this.game.practice.start-2:0,Math.floor(this.camera-15)),to=Math.min(this.game.practice?this.game.practice.end+2:Infinity,Math.ceil(this.camera+spanUp));
-    const hazards=hazardsAround(this.camera,15,spanUp,game.layout).filter(h=>!game.practice||h.n===game.practice.n);
+    const hazards=game.practice?game.hazards(15,spanUp):hazardsAround(this.camera,15,spanUp,game.layout);
     this.features=wallFeaturesAround(this.camera,16,spanUp+2,game.layout).filter(f=>!game.practice||(f.kind!=='rest'&&((f.kind!=='ghost'&&f.kind!=='watcher')||f.n===game.practice.n)));
     const traveller=this.traveller(hazards);
     const lightY=traveller.y+traveller.pose.seatDrop+traveller.pose.bob+traveller.pose.crouch+traveller.pose.arm-55;

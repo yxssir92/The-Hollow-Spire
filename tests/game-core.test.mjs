@@ -456,8 +456,9 @@ test('rare wall stories remain deterministic across cache eviction and clear of 
   assert.ok(stories.length>50);assert.ok(stories.length<=Math.ceil(16000/96));
 });
 
-test('all three isolated practice lessons have legal tap solutions without record rewards',()=>{
+test('all five isolated practice lessons have legal tap solutions without record rewards',()=>{
   const main=fresh(7);main.bestScore=175;main.pause();const saved=JSON.stringify(main);
+  assert.equal(Object.keys(PRACTICE_LESSONS).length,5);
   for(const kind of Object.keys(PRACTICE_LESSONS)){
     const lesson=new Game({seed:null});assert.equal(lesson.startPractice(kind),true);
     assert.deepEqual(lesson.hazards(100,100),[{n:lesson.practice.n,kind}]);
@@ -466,6 +467,8 @@ test('all three isolated practice lessons have legal tap solutions without recor
     while(lesson.phase==='playing'&&attempts++<10000){
       if(!lesson.motion){
         const next=lesson.segment+1;let safe=!lesson.warningGhost;
+        if(lesson.encounter?.kind==='bell'&&!lesson.encounter.clear)safe=false;
+        if(lesson.encounter?.charge>.57)safe=false;
         if(kind==='spear'&&next===lesson.practice.n)for(let t=.05;t<.6;t+=.01)if(hazardState(kind,next,lesson.time+t).active)safe=false;
         if(kind==='retract'&&next===lesson.practice.n)for(let t=.05;t<(retractCount(next)+1)*STEP_TIME+.15;t+=.01)if(hazardState(kind,next,lesson.time+t).active)safe=false;
         if(safe)lesson.requestStep(1);
@@ -485,6 +488,10 @@ test('practice failures use real collisions and retries reset the lesson complet
   g.startPractice('spear');assert.equal(g.position,8);assert.equal(g.death,null);assert.equal(g.time,0);assert.equal(g.events.length,0);
   g.startPractice('ghost');g.dragBy(20);assert.equal(g.death,'ghost');assert.ok(g.position<24);
   g.startPractice('retract');g.time=(RETRACT_PERIOD-seeded(38)*RETRACT_PERIOD+6)/trapSpeed(38);g.dragBy(20);assert.equal(g.death,'retract');
+  g.startPractice('sleeper');g.dragBy(9,30);assert.equal(g.death,'sleeper');
+  g.startPractice('sleeper');assert.equal(g.position,57);assert.equal(g.death,null);assert.equal(g.encounter,null);
+  g.startPractice('bell');g.tick(.05);g.tick(2.35);g.dragBy(.2,6);assert.equal(g.death,'bell');
+  g.startPractice('bell');assert.equal(g.position,68);assert.equal(g.death,null);assert.equal(g.encounter,null);
   assert.equal(g.startPractice('unknown'),false);g.reset(175);assert.equal(g.practice,null);assert.equal(g.minPosition,0);assert.equal(g.maxPosition,Infinity);assert.equal(g.bestScore,175);
 });
 test('practice completion works for a direct drag and cannot inflate progress afterwards',()=>{
