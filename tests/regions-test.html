@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Hollow Spire · 7 Regions Showcase</title>
+  <link rel="stylesheet" href="../style.css">
+  <style>
+    .bar{position:absolute;bottom:10px;left:10px;right:10px;display:flex;gap:4px;flex-wrap:wrap;justify-content:center;z-index:2}
+    .bar button{min-height:28px;padding:4px 8px;font-size:10px;background:#10100f;border:1px solid #e5e3da;color:#e5e3da}
+    .bar button.active{background:#e5e3da;color:#10100f}
+    .meta{position:absolute;top:110px;left:14px;right:14px;font-size:10px;text-align:center;pointer-events:none;text-shadow:1px 1px #000}
+  </style>
+</head>
+<body>
+  <main class="game">
+    <canvas id="world"></canvas>
+    <button id="pause" disabled hidden></button>
+    <div class="meta" id="meta"></div>
+    <nav class="bar" id="bar"></nav>
+  </main>
+  <script type="module">
+    import { Game, TowerLayout } from '../game-core.mjs';
+    import { Renderer } from '../renderer.mjs';
+    import { towerZone } from '../geometry.mjs';
+
+    const REGIONS = [
+      { label: '0 · Halls', step: 4, boundary: 0 },
+      { label: '100 · Gallery', step: 120, boundary: 100 },
+      { label: '200 · Roots', step: 240, boundary: 200 },
+      { label: '500 · Ice', step: 528, boundary: 500 },
+      { label: '1k · Clouds', step: 1040, boundary: 1000 },
+      { label: '2k · Stars', step: 2032, boundary: 2000 },
+      { label: '5k · Void', step: 5040, boundary: 5000 }
+    ];
+
+    const canvas = document.getElementById('world');
+    const bar = document.getElementById('bar');
+    const meta = document.getElementById('meta');
+    const game = new Game({ seed: 42 });
+    const renderer = new Renderer(canvas);
+    let last = 0, current = 0, atBoundary = false;
+
+    function go(index, boundary = false) {
+      current = index; atBoundary = boundary;
+      const item = REGIONS[index];
+      const step = boundary ? item.boundary : item.step;
+      game.reset();
+      game.layout = new TowerLayout(42);
+      game.position = game.segment = game.highest = step;
+      game.directCamera = true;
+      renderer.reset();
+      renderer.camera = step;
+      renderer.showRegion(towerZone(step).name, game.time);
+      for (const btn of bar.querySelectorAll('[data-region]')) {
+        btn.classList.toggle('active', Number(btn.dataset.region) === index);
+      }
+      meta.textContent = `${towerZone(step).name} · Step ${step}`;
+    }
+
+    REGIONS.forEach((item, index) => {
+      const btn = document.createElement('button');
+      btn.dataset.region = String(index);
+      btn.textContent = item.label;
+      btn.onclick = () => go(index, false);
+      bar.append(btn);
+    });
+
+    const toggleBoundary = document.createElement('button');
+    toggleBoundary.textContent = 'Transition';
+    toggleBoundary.onclick = () => go(current, !atBoundary);
+    bar.append(toggleBoundary);
+
+    const toggleClean = document.createElement('button');
+    toggleClean.textContent = 'Hide UI';
+    toggleClean.onclick = () => { bar.hidden = true; meta.hidden = true; };
+    bar.append(toggleClean);
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'd') game.requestStep(1);
+      if (e.key === 'ArrowLeft' || e.key === 'a') game.requestStep(-1);
+      if (e.key === 'h') { bar.hidden = !bar.hidden; meta.hidden = !meta.hidden; }
+    });
+
+    const param = Number(new URLSearchParams(location.search).get('r'));
+    go(Number.isInteger(param) && param >= 0 && param < REGIONS.length ? param : 0, false);
+
+    function frame(now) {
+      const dt = Math.min(.05, Math.max(0, (now - last) / 1000));
+      last = now;
+      game.tick(dt);
+      game.drainEvents();
+      renderer.draw(game, dt);
+      const cur = Math.floor(game.position);
+      meta.textContent = `${towerZone(cur).name} · Step ${cur}`;
+      requestAnimationFrame(frame);
+    }
+    new ResizeObserver(() => renderer.resize()).observe(canvas);
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

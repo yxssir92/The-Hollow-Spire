@@ -18,6 +18,17 @@ export function masonryZone(height){
   for(let i=ZONES.length-1;i>0;i--)if(height>=ZONES[i].start-4*(i-1))return ZONES[i];
   return ZONES[0];
 }
+export function blendedMasonryZone(height,seed=.5){
+  for(let i=ZONES.length-1;i>0;i--){
+    const boundary=ZONES[i].start-4*(i-1);
+    if(height>=boundary+6)return ZONES[i];
+    if(height>boundary-6){
+      const mix=(height-(boundary-6))/12;
+      return seed<mix?ZONES[i]:ZONES[i-1];
+    }
+  }
+  return ZONES[0];
+}
 export function regionMix(step,id){
   const i=ZONES.findIndex(z=>z.id===id);
   const a=i?step-ZONES[i].start+6:12,b=(ZONES[i+1]?.start??Infinity)-step+6;
@@ -138,11 +149,13 @@ function structureAt(n,layout=null){
   if(nearRestArea(n,7))return null;
   const kind=hazardAt(n,layout);
   if(kind==='ghost'||kind==='watcher')return {n,kind};
-  const arch=n%48===4||(n>=112&&(n-112)%160===0),window=n%16===0;
-  if(!arch&&!window)return null;
+  const zoneId=towerZone(n).id;
+  const arch=n%48===4||(n>=112&&(n-112)%160===0),window=n%16===0,statue=zoneId==='gallery'&&n%16===8;
+  if(!arch&&!window&&!statue)return null;
   const margin=arch?6:5;
   for(let k=n-margin;k<=n+margin;k++)if(hazardAt(k,layout)||retractGroupAt(k,layout))return null;
-  return arch?{n,kind:'arch',variant:n>=112?'grand':'worn'}:{n,kind:'normal',variant:({gallery:'broken',roots:'ivy',void:'broken'})[towerZone(n).id]||'plain'};
+  if(statue)return {n,kind:'statue',variant:seeded(n+313)>.45?'cracked':'intact'};
+  return arch?{n,kind:'arch',variant:n>=112?'grand':'worn'}:{n,kind:'normal',variant:({gallery:'broken',roots:'ivy',stars:'observatory',void:'broken'})[zoneId]||'plain'};
 }
 const legacyStoryCache=new Map(),runStoryCaches=new WeakMap();
 function storyForBand(band,layout=null){
