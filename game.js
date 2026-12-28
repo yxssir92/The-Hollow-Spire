@@ -267,3 +267,4 @@ function frame(now){
   requestAnimationFrame(frame);
 }
 sound.unlock();updateSound();updateSettings();requestAnimationFrame(frame);
+if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

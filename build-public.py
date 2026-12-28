@@ -4,7 +4,8 @@ from hashlib import sha256
 import re
 ROOT = Path(__file__).resolve().parent
 DEST = ROOT / 'public'
-ASSETS = ('index.html', 'style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png')
+ASSETS = ('index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png')
+VERSIONED = ('style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png')
 if DEST.is_symlink():
     raise RuntimeError('Public output must not be a symlink')
 DEST.mkdir(exist_ok=True)
@@ -20,10 +21,10 @@ for filename in ASSETS:
     if filename == 'hood.png':
         target.write_bytes(source.read_bytes())
         continue
-    text = source.read_text()
+    text = source.read_text().replace('__VERSION__', version)
     # Version the whole module graph together so a phone cannot combine a new
     # renderer with a still-cached simulation from the previous build.
-    for asset in ASSETS:
+    for asset in VERSIONED:
         text = re.sub(r'([\'\"])((?:\./)?' + re.escape(asset) + r')\1',
                       lambda match: match[1] + match[2] + '?v=' + version + match[1], text)
     target.write_text(text)

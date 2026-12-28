@@ -2,6 +2,8 @@
 
 A monochrome, portrait-first browser game built with vanilla JavaScript, Canvas 2D, and Web Audio. Guide a hooded traveller with a white-flamed torch up an endless spiralling tower, dodging traps and strange encounters rendered in 1-bit dithering and pixel/ASCII textures.
 
+**Play online:** https://yxssir92.github.io/The-Hollow-Spire/ (works offline on iPhone via Safari → Share → Add to Home Screen)
+
 ## Features
 
 - **1-Bit Monochrome Visuals:** 240px-wide internal canvas scaled with nearest-neighbour rendering, ordered Bayer dithering, dynamic torch lighting, cast wall shadows, and bitmap masonry textures.
