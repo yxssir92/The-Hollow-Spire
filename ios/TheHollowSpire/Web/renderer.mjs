@@ -1,7 +1,7 @@
-import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=03ddb0913863';
-import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=03ddb0913863';
-import { drawBoy, boyPose, deathPose, CloakSway } from './boy.mjs?v=03ddb0913863';
-export { ANGLE, RISE, projectStep } from './geometry.mjs?v=03ddb0913863';
+import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=207721180613';
+import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=207721180613';
+import { drawBoy, boyPose, deathPose, CloakSway, GaitBlend } from './boy.mjs?v=207721180613';
+export { ANGLE, RISE, projectStep } from './geometry.mjs?v=207721180613';
 export const W = 240;
 const LIGHT = '#e5e3da', DARK = '#10100f';
 const BAYER = [0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
@@ -58,7 +58,7 @@ export class Renderer {
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});
     this.sky=document.createElement('canvas');this.skyG=this.sky.getContext('2d',{willReadFrequently:true});
-    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.skyFade=new SkyFade();this.shakeState=new ScreenShake();this.skyAmount=0;
+    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.gait=new GaitBlend();this.skyFade=new SkyFade();this.shakeState=new ScreenShake();this.skyAmount=0;
     this.ghostMasks=new Map();this.skyCache=null;
     this.lightX=new Float32Array(W);this.resize();
   }
@@ -77,7 +77,7 @@ export class Renderer {
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
-  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.shakeState.reset();this.skyAmount=0;}
+  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.gait.reset();this.skyFade.reset();this.shakeState.reset();this.skyAmount=0;}
   shake(strength=1.5,duration=.18){this.shakeState.trigger(strength,duration);}
   ghostMask(level){
     let pattern=this.ghostMasks.get(level);
@@ -799,29 +799,34 @@ export class Renderer {
       climbing:!game.resting,seat:rest.seat,sleep:rest.sleep,time:game.time,edge,idleAge:game.death?0:game.idleAge,
       torchWind:torchWind(game.position,game.time,this.features),emotion:game.death?'scared':game.emotion,
       speed:game.movementSpeed,cloakSway:this.cloak.update(game.time,game.movementSpeed,reduced),reduced};
-    options.pose=boyPose(options);
+    options.pose=this.gait.smooth(boyPose(options),options);
     return options;
   }
   shadow({x,y,pose,reduced,time,cloakSway=0,torchWind=0,deathState=null,seat=0}){
     const g=this.g;
-    // Cast an animated hood, cloak, torch-arm and stepping-leg shadow onto the masonry behind the traveller.
+    // Cast an animated hood, cloak, torch-arm, back-arm and stepping-leg shadow onto the masonry behind the traveller.
     const flicker=reduced?0:Math.sin(time*6)*1.4+Math.sin(time*11)*.7;
     const sway=reduced?0:Math.max(-2,Math.min(8,cloakSway));
     const hem=pose.hem+Math.round(sway)+(deathState?.hem||0);
     const crouch=pose.crouch+(deathState?.crouch||0);
     const armShift=pose.pull+(deathState?.pull||0);
-    const nod=pose.headNod||0;
+    const nod=(pose.headNod||0)+(pose.headBob||0);
     const dim=deathState?.flameScale??1;
     g.save();g.beginPath();g.rect(40,0,104,this.H);g.clip();
     g.translate(Math.round(x-13+pose.lean-armShift*.35+flicker+torchWind*1.8),Math.round(y+pose.seatDrop+pose.bob+crouch));
     if(deathState?.tilt){g.translate(0,-24);g.rotate(deathState.tilt);g.translate(0,24);}
+    else if(pose.torsoTilt){g.translate(0,-22);g.rotate(pose.torsoTilt);g.translate(0,22);}
     g.globalAlpha=.56*(.45+.55*dim);
-    // Upper hood, trailing cloak and raised torch arm silhouette.
+    // Upper hood, trailing cloak, swinging rear arm and raised torch arm silhouette.
     const hoodX=Math.round((pose.hood-1)*.4);
     const body=[[-9,-54+nod],[-1,-65+nod],[8+hoodX,-60+nod],[12+hoodX,-47+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
     if(!deathState?.dropTorch)body.push([-16+armShift,-36+pose.arm],[-19+armShift,-44+pose.arm],[-11+armShift,-42+pose.arm]);
     body.push([-7,-41+nod]);
     poly(g,body,'#080808');
+    if(pose.backArm&&!deathState?.cover){
+      const a=pose.backArm;
+      poly(g,[[a.shoulder.x,a.shoulder.y],[a.elbow.x+3,a.elbow.y],[a.hand.x+2,a.hand.y],[a.hand.x-2,a.hand.y+2],[a.elbow.x-2,a.elbow.y+2],[a.shoulder.x-2,a.shoulder.y+3]],'#080808');
+    }
     // Stepping leg shadows follow the real gait cycle (hidden when seated).
     if(seat<.5){
       for(const leg of [pose.far,pose.near]){

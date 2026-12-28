@@ -1,4 +1,4 @@
-import { STEP_TIME } from './game-core.mjs?v=03ddb0913863';
+import { STEP_TIME } from './game-core.mjs?v=207721180613';
 const TAU=Math.PI*2;
 // Decorative spring only: locomotion never waits for the fabric to settle.
 export class CloakSway {
@@ -13,12 +13,58 @@ export class CloakSway {
     return this.offset;
   }
 }
+function lerp(a,b,u){return a+(b-a)*u;}
 function solveLeg(hip,foot){
   const ankle={x:foot.x+1,y:foot.y-3},dx=ankle.x-hip.x,dy=ankle.y-hip.y;
   const a=10.5,b=11,d=Math.max(.1,Math.min(a+b-.01,Math.hypot(dx,dy)));
   const along=(a*a-b*b+d*d)/(2*d),bend=Math.sqrt(Math.max(0,a*a-along*along)),length=Math.max(.1,Math.hypot(dx,dy));
   const knee={x:Math.round(hip.x+dx/length*along-dy/length*bend),y:Math.round(hip.y+dy/length*along+dx/length*bend)};
   return {hip,knee,ankle,foot};
+}
+// Decorative visual settle when stepping into or out of stillness.
+// Never alters gameplay position, timing, or hitboxes.
+export class GaitBlend {
+  constructor(){this.reset();}
+  reset(){this.time=null;this.last=null;this.from=null;this.active=false;this.age=1;}
+  smooth(pose,{time=0,motion=null,reduced=false,seat=0,deathState=null}={}){
+    if(reduced||seat>0||deathState){this.reset();return pose;}
+    if(this.time===null||time<this.time){this.reset();this.time=time;this.active=!!motion;this.last=pose;return pose;}
+    const dt=Math.min(.08,Math.max(0,time-this.time));this.time=time;
+    const active=!!motion;
+    if(active!==this.active){
+      this.from=this.last;this.active=active;this.age=0;
+    }
+    const duration=active?.06:.11;
+    if(this.from&&this.age<duration){
+      this.age+=dt;
+      const u=Math.min(1,this.age/duration),ease=1-(1-u)*(1-u);
+      const blendLeg=(a,b)=>{
+        const hip={x:Math.round(lerp(a.hip.x,b.hip.x,ease)),y:Math.round(lerp(a.hip.y,b.hip.y,ease))};
+        const foot={x:Math.round(lerp(a.foot.x,b.foot.x,ease)),y:Math.round(lerp(a.foot.y,b.foot.y,ease))};
+        return {...solveLeg(hip,foot),lift:Math.round(lerp(a.lift||0,b.lift||0,ease)),pitch:ease<.5?(a.pitch||0):(b.pitch||0)};
+      };
+      const blendPoint=(a,b)=>({x:Math.round(lerp(a.x,b.x,ease)),y:Math.round(lerp(a.y,b.y,ease))});
+      const out={
+        ...pose,
+        near:blendLeg(this.from.near,pose.near),
+        far:blendLeg(this.from.far,pose.far),
+        bob:Math.round(lerp(this.from.bob,pose.bob,ease)),
+        headBob:Math.round(lerp(this.from.headBob||0,pose.headBob||0,ease)),
+        lean:Math.round(lerp(this.from.lean,pose.lean,ease)),
+        arm:Math.round(lerp(this.from.arm,pose.arm,ease)),
+        torsoTilt:lerp(this.from.torsoTilt||0,pose.torsoTilt||0,ease),
+        backArm:{
+          shoulder:blendPoint(this.from.backArm.shoulder,pose.backArm.shoulder),
+          elbow:blendPoint(this.from.backArm.elbow,pose.backArm.elbow),
+          hand:blendPoint(this.from.backArm.hand,pose.backArm.hand)
+        }
+      };
+      this.last=out;
+      if(u>=1)this.from=null;
+      return out;
+    }
+    this.from=null;this.last=pose;return pose;
+  }
 }
 export function idlePose(age=0,moving=false,emotion='shy',reduced=false){
   if(moving||reduced||emotion!=='shy'||age<3)return {kind:'none',amount:0};
@@ -33,33 +79,55 @@ export function torchPose(time=0,wind=0,reduced=false){
 }
 export function boyPose({time=0,motion=null,distance,emotion='shy',speed=0,reduced=false,climbing=true,idleAge=0,edge=false,seat=0,sleep=0}={}){
   const active=!!motion,t=motion?Math.max(0,Math.min(1,motion.elapsed/(motion.duration||STEP_TIME))):0;
+  const dir=motion&&motion.to<motion.from?-1:1;
   const travelled=distance??(motion?Math.abs(motion.from)+(motion.to>=motion.from?1:-1)*t:0);
   const cycle=active?((travelled/2)%1+1)%1:0;
-  // Sixteen clear pixel poses per two-step cycle, driven by actual travel.
-  const phase=active?Math.floor(cycle*16)/16:0,angle=phase*TAU;
+  // Thirty-two crisp pixel poses per two-step cycle, preserving exact quarter/sixteenth landings.
+  const phase=active?Math.floor(cycle*32)/32:0,angle=phase*TAU;
   const effort=Math.min(1,Math.abs(speed)/12),wind=reduced?0:[0,1,1,0,-1,0][Math.floor(time*6)%6];
   const still=!active&&!reduced&&!seat;
   const balance=still&&edge?Math.max(0,Math.sin(idleAge*4)):0;
-  const bob=active&&!reduced?Math.round((climbing?1.6:1)*Math.cos(angle*2)):still?-Math.round(Math.sin(time*2)):0;
-  const reach=4.5+effort*1.2,height=(climbing?10:5)+effort*2;
+  // Down-beat at contact, upward drive through passing; softer breathing when still.
+  const bob=active&&!reduced?Math.round((climbing?1.85:1.15)*Math.cos(angle*2-.25)):still?-Math.round(Math.sin(time*2)):0;
+  const headBob=active&&!reduced?Math.round((climbing?1.2:.8)*Math.cos(angle*2-.95)):0;
+  const reach=(climbing?4.6:5.1)+effort*1.1,height=(climbing?(dir>0?10.5:8.2):5.5)+effort*1.8;
   function leg(offset,hx){
     if(!active){
       const lift=offset?Math.round(balance*3):0;
-      return {...solveLeg({x:hx,y:-20},{x:hx+(offset?-4+lift:3),y:(climbing&&offset?-7:0)-lift}),lift};
+      return {...solveLeg({x:hx,y:-20},{x:hx+(offset?-4+lift:3),y:(climbing&&offset?-7:0)-lift}),lift,pitch:lift>1?1:0};
     }
-    const p=(phase+offset)%1,stance=p<.5,s=(p-.5)*2;
-    const span=offset?reach*.75:reach;
-    const x=stance?-span+p*4*span:span-2*span*s;
-    const lift=stance?0:Math.sin(s*Math.PI)*height;
-    return {...solveLeg({x:hx,y:-20+bob},{x:Math.round(hx+x),y:-Math.round(lift)}),lift:Math.round(lift)};
+    const p=(phase+offset)%1,stance=p<.5,stanceU=p*2,s=(p-.5)*2;
+    const span=offset?reach*.78:reach;
+    // Smooth foot acceleration/deceleration and front-loaded knee drive on stairs.
+    const stanceX=-span+2*span*(stanceU-.05*Math.sin(stanceU*TAU));
+    const swingX=span-2*span*(.5-.5*Math.cos(s*Math.PI));
+    const x=(stance?stanceX:swingX)*dir;
+    const liftArc=climbing&&dir>0?Math.sin(Math.pow(s,.74)*Math.PI):Math.sin(s*Math.PI);
+    const lift=stance?0:liftArc*height;
+    const pitch=stance?(stanceU>.68?-dir:0):(s<.76?dir:0);
+    return {...solveLeg({x:hx,y:-20+bob},{x:Math.round(hx+x),y:-Math.round(lift)}),lift:Math.round(lift),pitch};
   }
   const near=leg(0,2),far=leg(.5,-3);
-  const pose={near,far,rest:idlePose(idleAge,active,emotion,reduced),leftLift:far.lift,rightLift:near.lift,bob,phase,
-    lean:active?Math.round(-1-effort):Math.round(balance*2),
-    pull:emotion==='scared'?5:emotion==='nervous'?3:0,arm:active&&!reduced?Math.round(Math.sin(angle)*1):0,
+  // Counter-swinging trailing arm for natural climbing and balance.
+  const swing=active&&!reduced?Math.sin(angle)*dir:0;
+  const armReach=active?(3.2+effort*2.6)*swing:edge?Math.round(balance*4):still?Math.sin(time*2)*.6:0;
+  const armLift=active?Math.abs(swing)*(1.5+effort*2)+(climbing&&dir>0?1:0):edge?Math.round(balance*3):0;
+  const backArm={
+    shoulder:{x:5,y:-34},
+    elbow:{x:Math.round(8+armReach*.55),y:Math.round(-27-armLift*.5)},
+    hand:{x:Math.round(8+armReach*1.15),y:Math.round(-20-armLift)}
+  };
+  const lean=active?(dir>0?Math.round(-1-effort):Math.round(effort*.6)):Math.round(balance*2);
+  const torsoTilt=reduced||!active?0:(dir>0?-(.028+.042*effort):.025+.02*effort);
+  // Stabilize the torch hand slightly against body bob so the flame feels carried intentionally.
+  const arm=active&&!reduced?Math.round(-bob*.45+Math.sin(angle-.5)*.85):0;
+  const pose={near,far,backArm,rest:idlePose(idleAge,active,emotion,reduced),leftLift:far.lift,rightLift:near.lift,bob,headBob,phase,dir,
+    lean,torsoTilt,
+    pull:emotion==='scared'?5:emotion==='nervous'?3:0,arm,
     hood:reduced?1:Math.min(5,1+Math.floor(Math.abs(speed)/9))+wind,
-    hem:wind+(active&&!reduced?Math.round(Math.sin(angle-.5)*2+effort*4):0),
-    bag:active&&!reduced?Math.round(Math.sin(angle-.6)*1.5):wind,
+    hem:wind+(active&&!reduced?Math.round(Math.sin(angle-.5)*2.4+effort*4.5*(dir>0?1:.35)):0),
+    bag:active&&!reduced?Math.round(Math.sin(angle-.9)*1.9+effort*1.2*(dir>0?1:.2)):wind,
+    scarfTail:reduced?0:Math.max(0,wind)+(active?Math.round(1+effort*2.5+Math.sin(angle-1.1)):0),
     crouch:emotion==='scared'?2:0,eye:emotion==='scared'?'wide':emotion==='relieved'?'closed':'down',
     mouth:emotion==='scared'?'open':emotion==='relieved'?'sigh':'small'};
   const seated=active?0:Math.max(0,Math.min(1,seat)),asleep=seated*Math.max(0,Math.min(1,sleep));
@@ -70,7 +138,9 @@ export function boyPose({time=0,motion=null,distance,emotion='shy',speed=0,reduc
     for(const [leg,dx] of [[near,0],[far,-6]])for(const [joint,target] of Object.entries({hip:{x:2+dx,y:-20},knee:{x:-8+dx,y:-17},ankle:{x:-10+dx,y:-14},foot:{x:-14+dx,y:-12}})){
       leg[joint]={x:mix(leg[joint].x,target.x),y:mix(leg[joint].y,target.y)};
     }
-    pose.rest={kind:'none',amount:0};pose.hem=Math.round(-3*seated);pose.lean=Math.round(-seated);pose.crouch=0;
+    near.pitch=far.pitch=0;
+    pose.backArm={shoulder:{x:5,y:-34},elbow:{x:6,y:-26},hand:{x:2,y:-20}};
+    pose.rest={kind:'none',amount:0};pose.hem=Math.round(-3*seated);pose.lean=Math.round(-seated);pose.torsoTilt=0;pose.headBob=0;pose.crouch=0;
   }
   pose.seatDrop=Math.round(seated*12);pose.headNod=Math.round(asleep*(2+(reduced?0:Math.sin(time*.7)*.7)));
   pose.sleep=asleep;if(asleep>.35){pose.eye='closed';pose.mouth='small';}
@@ -99,14 +169,18 @@ function weave(g,light,dark){
   }
   return textures.get(g);
 }
+function drawBoot(g,f,pitch,front,light,dark){
+  const toeDy=pitch>0?-1:0,heelDy=pitch<0?-1:0,right=front?3:2;
+  shape(g,[[f.x-2,f.y-4+heelDy],[f.x+right,f.y-3+heelDy],[f.x+right,f.y+heelDy],[f.x-5,f.y+toeDy],[f.x-5,f.y-2+toeDy]],light);
+  shape(g,[[f.x-1,f.y-3+heelDy],[f.x+right-1,f.y-2+heelDy],[f.x+right-1,f.y+(front?0:-1)+heelDy],[f.x-4,f.y+(front?0:-1)+toeDy],[f.x-3,f.y-1+toeDy]],dark);
+}
 function rearLeg(g,p,cloth,light,dark){
   // Slight three-quarter separation reveals the second limb. Draw it first so
   // the near leg and coat still overlap it naturally when the feet cross.
-  const leg=p.far,f=leg.foot;
+  const leg=p.far;
   segment(g,leg.hip,leg.knee,5,light);segment(g,leg.hip,leg.knee,3,cloth);
   segment(g,leg.knee,leg.ankle,4,light);segment(g,leg.knee,leg.ankle,2,dark);
-  shape(g,[[f.x-2,f.y-4],[f.x+2,f.y-3],[f.x+2,f.y],[f.x-5,f.y],[f.x-5,f.y-2]],light);
-  shape(g,[[f.x-1,f.y-3],[f.x+1,f.y-2],[f.x+1,f.y-1],[f.x-4,f.y-1]],dark);
+  drawBoot(g,leg.foot,leg.pitch||0,false,light,dark);
 }
 function frontLeg(g,p,cloth,light,dark){
   const leg=p.near;
@@ -114,9 +188,7 @@ function frontLeg(g,p,cloth,light,dark){
   // One tall boot and a small knee pad establish the foreground leg clearly.
   segment(g,leg.knee,leg.ankle,6,light);segment(g,leg.knee,leg.ankle,4,dark);
   const k=leg.knee;shape(g,[[k.x-2,k.y-2],[k.x+1,k.y-2],[k.x+2,k.y+1],[k.x-1,k.y+2],[k.x-3,k.y]],light);
-  const f=leg.foot;
-  shape(g,[[f.x-2,f.y-4],[f.x+3,f.y-3],[f.x+3,f.y],[f.x-5,f.y],[f.x-5,f.y-2]],light);
-  shape(g,[[f.x-1,f.y-3],[f.x+2,f.y-2],[f.x+2,f.y],[f.x-4,f.y],[f.x-3,f.y-1]],dark);
+  drawBoot(g,leg.foot,leg.pitch||0,true,light,dark);
 }
 export function deathPose(cause,age,reduced=false){
   const u=Math.max(0,Math.min(1,age/.65)),jolt=Math.sin(u*Math.PI);
@@ -149,7 +221,7 @@ export function deathPose(cause,age,reduced=false){
 function deathLegs(p,d){
   if(!d?.legMode)return p;
   const u=d.u||0,near=p.near,far=p.far;
-  const set=(leg,hip,foot)=>Object.assign(leg,solveLeg(hip,foot));
+  const set=(leg,hip,foot)=>Object.assign(leg,solveLeg(hip,foot),{pitch:0});
   if(d.legMode==='kneel'){
     set(near,{x:2,y:-20+Math.round(9*u)},{x:6,y:0});
     set(far,{x:-3,y:-20+Math.round(9*u)},{x:-7,y:0});
@@ -183,17 +255,22 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   if(d?.tilt){g.translate(0,-24);g.rotate(d.tilt);g.translate(0,24);}
   rearLeg(g,p,fabric.cape,light,dark);frontLeg(g,p,fabric.tunic,light,dark);
   g.translate(p.lean+(emotion==='scared'?1:0),p.bob+crouch);
+  if(!d&&p.torsoTilt){g.translate(0,-22);g.rotate(p.torsoTilt);g.translate(0,22);}
   const sway=reduced?0:Math.max(-2,Math.min(7,options.cloakSway||0));
   const gathered=p.rest.kind==='coat'?p.rest.amount:0;
-  const hem=p.hem+Math.round(sway)-Math.round(gathered*3)+(d?.hem||0),fold=p.bag+Math.round(sway*.3)-Math.round(gathered);
-  // Narrow, layered travelling cloak; its lower folds cover the rear thigh.
-  shape(g,[[3,-40],[10,-37],[13+fold,-29],[12,-21],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
-  shape(g,[[5,-38],[9,-36],[11+fold,-29],[10,-21],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
-  shape(g,[[7,-34],[9,-28],[8,-20],[12+hem,-13],[10,-15],[7,-22]],dark);
-  // A fitted tunic, split skirt and a hanging strap frame both moving legs.
-  shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9,-15],[3,-13],[-1,-17],[-5,-14],[-10,-16],[-7,-25],[-11,-32]],light);
-  shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7,-16],[3,-15],[-1,-20],[-5,-16],[-8,-17],[-5,-25],[-9,-32]],fabric.tunic);
-  // The free hand briefly gathers the coat, warms by the torch, or clutches the hood on fatal toll.
+  const hem=p.hem+Math.round(sway)-Math.round(gathered*3)+(d?.hem||0);
+  const fold=p.bag+Math.round(sway*.35)-Math.round(gathered);
+  const midWave=Math.round(sway*.65+p.bag*.6)-Math.round(gathered*1.5);
+  // Narrow, layered travelling cloak with two-point trailing wave.
+  shape(g,[[3,-40],[10,-37],[13+fold,-29],[13+midWave,-20],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
+  shape(g,[[5,-38],[9,-36],[11+fold,-29],[11+midWave,-20],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
+  shape(g,[[7,-34],[9+Math.round(fold*.3),-28],[9+Math.round(midWave*.5),-20],[12+hem,-13],[10,-15],[7,-22]],dark);
+  // A fitted tunic with a split skirt that opens subtly with leg stride.
+  const strideOpen=reduced||d?0:Math.min(3,Math.max(0,Math.round((Math.abs(p.near.foot.x-p.far.foot.x)-5)*.35)));
+  const frontSkirt=Math.min(0,Math.round((p.near.foot.x-2)*.2));
+  shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9+strideOpen,-15],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-10-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
+  shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-20],[-5,-16],[-8-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],fabric.tunic);
+  // The free hand gathers the coat, warms by the torch, clutches the hood, or counter-swings naturally.
   if(d?.cover){
     const hand={x:4,y:-47},elbow={x:11,y:-36};
     segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,fabric.tunic);
@@ -204,8 +281,12 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     shape(g,[[hand.x-2,hand.y-2],[hand.x+2,hand.y-2],[hand.x+2,hand.y+2],[hand.x-2,hand.y+2]],light);
     g.fillStyle=dark;g.fillRect(hand.x-1,hand.y-1,2,2);
   }else{
-    shape(g,[[5,-35],[8,-33],[10,-25],[9,-20],[5,-21],[6,-26],[3,-31]],dark);
-    g.fillStyle=light;g.fillRect(7,-27,3,2);g.fillStyle=dark;g.fillRect(7,-24,3,5);
+    const a=p.backArm||{shoulder:{x:5,y:-34},elbow:{x:8,y:-27},hand:{x:8,y:-20}};
+    segment(g,a.shoulder,a.elbow,5,dark);segment(g,a.shoulder,a.elbow,3,fabric.tunic);
+    segment(g,a.elbow,a.hand,5,dark);
+    g.fillStyle=light;g.fillRect(a.elbow.x-1,a.elbow.y,3,2);
+    shape(g,[[a.hand.x-2,a.hand.y-2],[a.hand.x+2,a.hand.y-2],[a.hand.x+2,a.hand.y+2],[a.hand.x-2,a.hand.y+2]],light);
+    g.fillStyle=dark;g.fillRect(a.hand.x-1,a.hand.y-1,2,2);
   }
   // Diagonal shoulder strap and a dark waist belt with one pale buckle.
   shape(g,[[-7,-37],[-4,-38],[6,-29],[4,-27]],dark);
@@ -213,8 +294,8 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   shape(g,[[-8,-25],[7,-25],[7,-21],[-8,-21]],dark);
   g.fillStyle=light;g.fillRect(-4,-25,5,5);g.fillStyle=dark;g.fillRect(-3,-24,3,3);
   g.fillStyle=light;g.fillRect(4,-23,2,2);g.fillRect(5,-20,1,7);
-  // Deep hood with a shadowed face.
-  g.save();g.translate(0,p.headNod);
+  // Deep hood with delayed bounce follow-through and a shadowed face.
+  g.save();g.translate(0,p.headNod+(p.headBob||0));
   if(p.rest.kind==='glance'&&p.rest.amount>.3){g.translate(-2,0);g.scale(-1,1);}
   if(p.rest.kind==='coat'&&p.rest.amount>.3)g.translate(0,-1);
   const hoodFold=reduced?0:Math.round((p.hood+(d?.hood||0)-1)*.35);
@@ -236,9 +317,10 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     g.fillRect(-5,-43,3,1);
     if(mouth==='sigh')g.fillRect(-12,-43,2,1);
   }
-  // Broad scarf/cowl connects the hood to the shoulders without a long neck.
-  shape(g,[[-11,-41],[-5,-39],[5,-40],[10,-37],[12,-35],[3,-34],[-8,-36],[-13,-38]],light);
-  shape(g,[[-10,-39],[-5,-37],[5,-38],[8,-36],[1,-36],[-7,-37]],dark);
+  // Broad scarf/cowl with a small trailing scarf tip reacting to wind and stride.
+  const tail=reduced?0:Math.min(6,p.scarfTail||0)+Math.round(sway*.4);
+  shape(g,[[-11,-41],[-5,-39],[5,-40],[10,-37],[12+tail,-35],[10+Math.round(tail*.7),-32],[3,-34],[-8,-36],[-13,-38]],light);
+  shape(g,[[-10,-39],[-5,-37],[5,-38],[8+Math.round(tail*.5),-36],[1,-36],[-7,-37]],dark);
   g.fillStyle=dark;g.fillRect(-2,-35,1,2);
   g.restore();
   // Gloved hand and torch (detaches and tumbles when dropped during a fall or impact).

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boyPose,deathPose,drawBoy} from '../boy.mjs';
+import {boyPose,deathPose,drawBoy,GaitBlend} from '../boy.mjs';
 import {ScreenShake} from '../geometry.mjs';
 
 test('breathing, blink and balance leave the planted foot in place',()=>{
@@ -66,4 +66,28 @@ test('micro screen shake decays cleanly, freezes on pause and stays zero under r
   // After full duration across normal frames, shake settles completely to zero.
   for(let t=1.12;t<=1.42;t+=.06)shake.sample(t);
   assert.deepEqual(shake.sample(1.45),{x:0,y:0});
+});
+test('climbing, retreating, arm swing and gait settle behave cleanly across directions',()=>{
+  const fwd=boyPose({motion:{from:1,to:2,elapsed:.11,duration:.22},distance:1.5,speed:6,climbing:true});
+  const back=boyPose({motion:{from:2,to:1,elapsed:.11,duration:.22},distance:1.5,speed:6,climbing:true});
+  assert.equal(fwd.dir,1);assert.equal(back.dir,-1);
+  assert.ok(fwd.lean<back.lean,'climbing leans forward while retreating stays upright');
+  assert.ok(fwd.torsoTilt<0&&back.torsoTilt>0);
+  // Trailing arm swings cleanly across a full stride and raises on edges.
+  const armXs=new Set();
+  for(let i=0;i<16;i++)armXs.add(boyPose({motion:{from:0,to:1,elapsed:.1},distance:i/8,speed:8}).backArm.hand.x);
+  assert.ok(armXs.size>=4);
+  assert.ok(boyPose({edge:true,idleAge:.4}).backArm.hand.y<boyPose().backArm.hand.y);
+  // GaitBlend eases smoothly from walking to standing, freezes on pause, and snaps on reduced motion.
+  const blend=new GaitBlend();
+  const moveOpts={time:1,motion:{from:0,to:1,elapsed:.11,duration:.22},distance:.5,speed:8};
+  const moving=blend.smooth(boyPose(moveOpts),moveOpts);
+  const stopOpts={time:1.03,motion:null,distance:.5,speed:0};
+  const mid=blend.smooth(boyPose(stopOpts),stopOpts);
+  const idle=boyPose({time:1.3,motion:null,distance:.5,speed:0});
+  assert.notDeepEqual(mid.far.foot,idle.far.foot);
+  assert.deepEqual(blend.smooth(boyPose(stopOpts),stopOpts).far.foot,mid.far.foot,'frozen time freezes blend');
+  const settled=blend.smooth(idle,{time:1.3,motion:null,distance:.5,speed:0});
+  assert.deepEqual(settled.far.foot,idle.far.foot);
+  assert.deepEqual(blend.smooth(idle,{time:1.35,motion:null,reduced:true}).far.foot,idle.far.foot);
 });

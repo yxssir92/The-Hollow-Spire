@@ -1,9 +1,9 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=03ddb0913863';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=03ddb0913863';
-import { Renderer, scoreCard } from './renderer.mjs?v=03ddb0913863';
-import { Soundscape } from './audio.mjs?v=03ddb0913863';
-import { Arrival } from './arrival.mjs?v=03ddb0913863';
-import { Outdoor } from './outdoor.mjs?v=03ddb0913863';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=207721180613';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=207721180613';
+import { Renderer, scoreCard } from './renderer.mjs?v=207721180613';
+import { Soundscape } from './audio.mjs?v=207721180613';
+import { Arrival } from './arrival.mjs?v=207721180613';
+import { Outdoor } from './outdoor.mjs?v=207721180613';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();

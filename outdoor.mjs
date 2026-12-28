@@ -1,5 +1,5 @@
 import { seeded } from './game-core.mjs';
-import { drawBoy, CloakSway } from './boy.mjs';
+import { drawBoy, boyPose, CloakSway, GaitBlend } from './boy.mjs';
 import { ScreenShake } from './geometry.mjs';
 const PAPER='#e5e3da',INK='#10100f';
 const BAYER=[0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
@@ -35,8 +35,8 @@ function drawLogo(canvas){
   letter([4,14,31,14,4],72,64,5,1);
 }
 export class Outdoor {
-  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.skyBg=document.createElement('canvas');this.towerBg=document.createElement('canvas');this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();this.shakeState=new ScreenShake();}
-  reset(){this.shakeState.reset();}
+  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.skyBg=document.createElement('canvas');this.towerBg=document.createElement('canvas');this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();this.gait=new GaitBlend();this.shakeState=new ScreenShake();}
+  reset(){this.gait.reset();this.shakeState.reset();}
   shake(strength=2.2,duration=.24){this.shakeState.trigger(strength,duration);}
   resize(){
     const W=this.canvas.width,H=this.canvas.height;
@@ -149,7 +149,9 @@ export class Outdoor {
     if(!gate||age<.49){
       const x=205-arrival.progress*153-(gate?Math.min(1,age/.45)*9:0);
       out.save();if(gate){out.beginPath();out.rect(26,ground-75,214,80);out.clip();}
-      drawBoy(out,{x,y:ground,step:Math.floor(arrival.position),motion:arrival.visualMotion,distance:arrival.walkDistance,climbing:false,time:t,idleAge:arrival.phase==='title'?arrival.time:0,torchWind:.65+.2*Math.sin(t*.8),speed:arrival.movementSpeed,cloakSway:this.cloak.update(arrival.time,arrival.movementSpeed,this.reduced.matches),emotion:'shy',reduced:this.reduced.matches},PAPER,INK);out.restore();
+      const opts={x,y:ground,step:Math.floor(arrival.position),motion:arrival.visualMotion,distance:arrival.walkDistance,climbing:false,time:t,idleAge:arrival.phase==='title'?arrival.time:0,torchWind:.65+.2*Math.sin(t*.8),speed:arrival.movementSpeed,cloakSway:this.cloak.update(arrival.time,arrival.movementSpeed,this.reduced.matches),emotion:'shy',reduced:this.reduced.matches};
+      opts.pose=this.gait.smooth(boyPose(opts),opts);
+      drawBoy(out,opts,PAPER,INK);out.restore();
     }
     if(gate){
       const c=arrival.closing;
