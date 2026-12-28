@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {boyPose,deathPose} from '../boy.mjs';
+import {boyPose,deathPose,drawBoy} from '../boy.mjs';
 
 test('breathing, blink and balance leave the planted foot in place',()=>{
   const base=boyPose(),edge=boyPose({edge:true,idleAge:.4,time:.8});
@@ -26,4 +26,28 @@ test('each defeat has its own motion and no displacement with reduced motion',()
   assert.equal(deathPose('crumble',.4).dropTorch,true);
   assert.equal(deathPose('bell',.4).cover,true);
   assert.ok(deathPose('sleeper',.6).flameScale<.3);
+});
+test('torch sparks appear on tap climbing speeds and stay off for reduced motion or flat shadows',()=>{
+  const countRects=opts=>{
+    const rects=[];
+    const ctx={fillStyle:'',save(){},restore(){},translate(){},rotate(){},scale(){},fillRect(x,y,w,h){rects.push([x,y,w,h]);}};
+    drawBoy(ctx,{x:100,y:200,time:1.2,flat:true,...opts});
+    return rects;
+  };
+  const mockG=()=>{
+    const rects=[];
+    const tile={width:4,height:4,getContext(){return {fillStyle:'',fillRect(){}};}};
+    const prev=globalThis.document;
+    globalThis.document={createElement:()=>tile};
+    const ctx={fillStyle:'',save(){},restore(){},translate(){},rotate(){},scale(){},createPattern:()=>'pat',fillRect(x,y,w,h){rects.push([x,y,w,h]);}};
+    return {ctx,rects,done(){globalThis.document=prev;}};
+  };
+  const run=opts=>{
+    const m=mockG();
+    try{drawBoy(m.ctx,{x:100,y:200,time:1.2,...opts});return m.rects.filter(([x,y])=>y<-65&&x>-25);}
+    finally{m.done();}
+  };
+  assert.ok(run({motion:{from:0,to:1,elapsed:.1,duration:.22},speed:4.54}).length>=3);
+  assert.equal(run({motion:{from:0,to:1,elapsed:.1,duration:.22},speed:4.54,reduced:true}).length,0);
+  assert.equal(countRects({motion:{from:0,to:1,elapsed:.1,duration:.22},speed:9}).filter(([x,y])=>y<-65&&x>-25).length,0);
 });

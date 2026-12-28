@@ -773,13 +773,34 @@ export class Renderer {
     options.pose=boyPose(options);
     return options;
   }
-  shadow({x,y,pose,reduced,time}){
+  shadow({x,y,pose,reduced,time,cloakSway=0,torchWind=0,deathState=null,seat=0}){
     const g=this.g;
-    // Cast the hood and cloak only onto masonry, before windows and stairs.
+    // Cast an animated hood, cloak, torch-arm and stepping-leg shadow onto the masonry behind the traveller.
+    const flicker=reduced?0:Math.sin(time*6)*1.4+Math.sin(time*11)*.7;
+    const sway=reduced?0:Math.max(-2,Math.min(8,cloakSway));
+    const hem=pose.hem+Math.round(sway)+(deathState?.hem||0);
+    const crouch=pose.crouch+(deathState?.crouch||0);
+    const armShift=pose.pull+(deathState?.pull||0);
+    const nod=pose.headNod||0;
+    const dim=deathState?.flameScale??1;
     g.save();g.beginPath();g.rect(40,0,104,this.H);g.clip();
-    g.translate(Math.round(x-14+pose.lean+(reduced?0:2*Math.sin(time*3))),Math.round(y+pose.seatDrop+pose.bob));
-    g.globalAlpha=.57;
-    pixelPoly(g,[[-9,-54],[-1,-65],[8,-60],[12,-47],[8,-42],[17+pose.hem,-10],[2,-16],[-8,-18],[-5,-33],[-16,-38],[-17,-44],[-7,-41]],'#080808');
+    g.translate(Math.round(x-13+pose.lean-armShift*.35+flicker+torchWind*1.8),Math.round(y+pose.seatDrop+pose.bob+crouch));
+    if(deathState?.tilt){g.translate(0,-24);g.rotate(deathState.tilt);g.translate(0,24);}
+    g.globalAlpha=.56*(.45+.55*dim);
+    // Upper hood, trailing cloak and raised torch arm silhouette.
+    const hoodX=Math.round((pose.hood-1)*.4);
+    const body=[[-9,-54+nod],[-1,-65+nod],[8+hoodX,-60+nod],[12+hoodX,-47+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
+    if(!deathState?.dropTorch)body.push([-16+armShift,-36+pose.arm],[-19+armShift,-44+pose.arm],[-11+armShift,-42+pose.arm]);
+    body.push([-7,-41+nod]);
+    poly(g,body,'#080808');
+    // Stepping leg shadows follow the real gait cycle (hidden when seated).
+    if(seat<.5){
+      for(const leg of [pose.far,pose.near]){
+        const fx=Math.round(leg.foot.x*1.15),fy=Math.round(leg.foot.y*.9);
+        const kx=Math.round(leg.knee.x*1.1),ky=Math.round(leg.knee.y*.9);
+        poly(g,[[kx-2,-17],[kx+3,-17],[fx+4,fy],[fx-3,fy]],'#080808');
+      }
+    }
     g.restore();
   }
   lighting({x,y,pose,time,reduced,emotion,deathState}){

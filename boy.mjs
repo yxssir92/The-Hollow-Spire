@@ -284,13 +284,30 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     g.fillStyle=light;
     for(const [gx,gy] of [[-14,-61],[12,-60],[-15,-45],[14,-44]])g.fillRect(gx,gy,2,1);
   }
-  if(!reduced&&options.motion&&Math.abs(options.speed)>5){
+  if(!reduced&&!d&&!options.flat){
+    const speed=Math.abs(options.speed||0),wind=Math.max(0,options.torchWind||0);
     g.fillStyle=light;
-    for(let i=0;i<5;i++){
-      const u=(time*2+i*.2)%1;
-      g.fillRect(-23+Math.round(u*Math.min(35,Math.abs(options.speed)*2+9)),Math.round(-60-u*13+2*Math.sin(i+time*8)),1,1);
+    // Motion sparks trigger on brisk taps (>2.5) as well as fast swipes, scaling count and trail length.
+    if(options.motion&&speed>2.5){
+      const count=Math.min(7,3+Math.floor(speed/3));
+      const reach=Math.min(38,speed*2.4+10+bend*2);
+      for(let i=0;i<count;i++){
+        const u=(time*(1.8+i*.12)+i/count)%1;
+        const sx=-23+Math.round(u*reach+bend*.6);
+        const sy=Math.round(-61-u*(12+i%3*3)+Math.sin(i*2.1+time*9)*2);
+        g.fillRect(sx,sy,u<.32&&i%2===0?2:1,1);
+      }
+    }else{
+      // Gentle rising embers while standing still or in strong tower drafts.
+      const count=wind>.45?3:2;
+      for(let i=0;i<count;i++){
+        const u=(time*(.65+wind*.45)+i*.47)%1;
+        if(u>.72)continue;
+        const sx=-23+Math.round(bend*(.6+u*1.6)+Math.sin(time*4+i*3)*1.8);
+        const sy=Math.round(-63-u*(11+wind*6));
+        g.fillRect(sx,sy,1,1);
+      }
     }
   }
-  if(!reduced&&!d&&Math.floor(time*5)%5===1){g.fillStyle=light;g.fillRect(-25+bend,-67,1,1);}
   g.restore();
 }
