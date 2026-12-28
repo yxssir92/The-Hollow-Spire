@@ -1,5 +1,5 @@
 import { BELL_INTERVAL, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs';
-import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, skyClouds, pathAngle, stairStyleAt, SkyFade, quietMoment } from './geometry.mjs';
+import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs';
 import { drawBoy, boyPose, deathPose, CloakSway } from './boy.mjs';
 export { ANGLE, RISE, projectStep } from './geometry.mjs';
 export const W = 240;
@@ -55,7 +55,7 @@ export class Renderer {
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});
     this.sky=document.createElement('canvas');this.skyG=this.sky.getContext('2d',{willReadFrequently:true});
-    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.skyFade=new SkyFade();this.skyAmount=0;
+    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.skyFade=new SkyFade();this.shakeState=new ScreenShake();this.skyAmount=0;
     this.ghostMasks=new Map();this.skyCache=null;
     this.lightX=new Float32Array(W);this.resize();
   }
@@ -69,7 +69,8 @@ export class Renderer {
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
-  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.skyAmount=0;}
+  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.shakeState.reset();this.skyAmount=0;}
+  shake(strength=1.5,duration=.18){this.shakeState.trigger(strength,duration);}
   ghostMask(level){
     let pattern=this.ghostMasks.get(level);
     if(!pattern){
@@ -803,7 +804,7 @@ export class Renderer {
     }
     g.restore();
   }
-  lighting({x,y,pose,time,reduced,emotion,deathState}){
+  lighting({x,y,pose,time,reduced,emotion,deathState},shake={x:0,y:0}){
     const tx=x+pose.lean+pose.pull+(deathState?.pull||0)+(emotion==='scared'?1:0)+(deathState?.torchX||0)-23;
     const ty=y+pose.seatDrop+pose.bob+pose.crouch+(deathState?.crouch||0)+pose.arm+(deathState?.torchY||0)-55;
     const dim=deathState?.flameScale??1;
@@ -826,7 +827,8 @@ export class Renderer {
       if(!lit&&dist<.72&&d[i]<12)value=5;
       d[i]=value;d[i+1]=lit?227:value;d[i+2]=lit?218:value;d[i+3]=255;
     }
-    this.ctx.putImageData(image,0,0);
+    if(shake.x||shake.y){this.ctx.fillStyle=DARK;this.ctx.fillRect(0,0,W,this.H);}
+    this.ctx.putImageData(image,shake.x,shake.y);
   }
   actor(p){
     const g=this.ctx,rest=this.game.benchRest,pos=this.game.position;
@@ -949,7 +951,12 @@ export class Renderer {
     front.sort((a,b)=>a.z-b.z);
     for(const item of front)if(item.kind==='stair')this.stair(item.n);else this.hazard({n:item.n,kind:item.trap});
     for(const feature of this.features)if(feature.kind==='rest'){this.restBench(feature.stop);this.travellerRemnant(feature.stop);}
-    this.recordMark();this.quietDust();this.lighting(traveller);this.windowEyes();this.spearHighlights(hazards);this.actor(traveller);this.spearHighlights(hazards,true);this.hud();
+    const shake=this.shakeState.sample(game.time,this.reduced.matches);
+    this.recordMark();this.quietDust();this.lighting(traveller,shake);
+    this.ctx.save();if(shake.x||shake.y)this.ctx.translate(shake.x,shake.y);
+    this.windowEyes();this.spearHighlights(hazards);this.actor(traveller);this.spearHighlights(hazards,true);
+    this.ctx.restore();
+    this.hud();
   }
 }
 

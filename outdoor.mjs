@@ -1,5 +1,6 @@
 import { seeded } from './game-core.mjs';
 import { drawBoy, CloakSway } from './boy.mjs';
+import { ScreenShake } from './geometry.mjs';
 const PAPER='#e5e3da',INK='#10100f';
 const BAYER=[0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
 function poly(g,p,fill,stroke=null){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}}
@@ -31,7 +32,9 @@ function drawLogo(canvas){
   letter([4,14,31,14,4],72,64,5,1);
 }
 export class Outdoor {
-  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();}
+  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();this.shakeState=new ScreenShake();}
+  reset(){this.shakeState.reset();}
+  shake(strength=2.2,duration=.24){this.shakeState.trigger(strength,duration);}
   resize(){
     this.scene.width=this.canvas.width;this.scene.height=this.canvas.height;this.g.imageSmoothingEnabled=false;
     const top=parseFloat(getComputedStyle(document.getElementById('pause')).top)||7;
@@ -97,9 +100,11 @@ export class Outdoor {
     poly(g,arch(49,ground,16,67),'#080808','#ddd');
     for(let i=0;i<4;i++)for(const side of [-1,1])line(g,49+side*17,ground-i*12,49+side*22,ground-i*12,'#444');
     // The title uses the same boy at the right, not a separate illustration.
-    this.dither(g,W,H);
+    const shake=this.shakeState.sample(arrival.time,this.reduced.matches);
+    this.dither(g,W,H,shake);
     const out=this.ctx;
     const gate=arrival.phase==='gate',age=arrival.gateAge;
+    out.save();if(shake.x||shake.y)out.translate(shake.x,shake.y);
     if(!gate||age<.49){
       const x=205-arrival.progress*153-(gate?Math.min(1,age/.45)*9:0);
       out.save();if(gate){out.beginPath();out.rect(26,ground-75,214,80);out.clip();}
@@ -117,6 +122,7 @@ export class Outdoor {
       }
       out.restore();
     }
+    out.restore();
     if(arrival.phase==='outside'||arrival.phase==='gate'){
       const x=9,y=Math.round(12+this.safeTop);
       out.fillStyle=PAPER;out.fillRect(x,y,10,14);out.fillStyle=INK;out.fillRect(x+1,y+1,8,7);out.fillRect(x+1,y+9,8,4);
@@ -126,13 +132,14 @@ export class Outdoor {
       const darkness=Math.max(0,Math.min(1,(age-.92)/.63));this.veil(darkness,W,H);
     }
   }
-  dither(g,W,H){
+  dither(g,W,H,shake={x:0,y:0}){
     const img=g.getImageData(0,0,W,H),d=img.data;
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
       const i=(y*W+x)*4,lum=Math.max(0,(d[i]-15)/240),on=lum>(BAYER[(y&7)*8+(x&7)]+.5)/64;
       d[i]=on?229:16;d[i+1]=on?227:16;d[i+2]=on?218:15;d[i+3]=255;
     }
-    this.ctx.putImageData(img,0,0);
+    if(shake.x||shake.y){this.ctx.fillStyle=INK;this.ctx.fillRect(0,0,W,H);}
+    this.ctx.putImageData(img,shake.x,shake.y);
   }
   veil(amount,W=this.canvas.width,H=this.canvas.height){
     const level=Math.max(0,Math.min(64,Math.round(amount*64)));if(!level)return;

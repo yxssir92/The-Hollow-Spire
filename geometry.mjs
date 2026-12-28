@@ -67,6 +67,24 @@ export class SkyFade {
     return this.value;
   }
 }
+export class ScreenShake {
+  constructor(){this.reset();}
+  reset(){this.time=null;this.strength=0;this.duration=0;this.elapsed=0;}
+  trigger(strength=1.5,duration=.18){
+    if(!Number.isFinite(strength)||!Number.isFinite(duration)||strength<=0||duration<=0)return;
+    const active=this.duration>0?this.strength*(1-Math.min(1,this.elapsed/this.duration)):0;
+    if(strength>=active){this.strength=Math.min(3,strength);this.duration=duration;this.elapsed=0;}
+  }
+  sample(time,reduced=false){
+    if(this.time===null||time<this.time){this.time=time;return {x:0,y:0};}
+    const dt=Math.min(.1,Math.max(0,time-this.time));this.time=time;
+    if(reduced||this.strength<=0||this.duration<=0)return {x:0,y:0};
+    this.elapsed+=dt;
+    if(this.elapsed>=this.duration){this.strength=0;return {x:0,y:0};}
+    const decay=(1-this.elapsed/this.duration)**2,amp=this.strength*decay;
+    return {x:Math.round(Math.sin(this.elapsed*74)*amp)||0,y:Math.round(Math.cos(this.elapsed*91)*amp)||0};
+  }
+}
 export function footstepEnvironment(position,layout=null){
   if(nearRestArea(position,1))return 'open';
   if(wallFeaturesAround(position,3,3,layout).some(f=>f.kind==='arch'))return 'arch';

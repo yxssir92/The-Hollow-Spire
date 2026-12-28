@@ -73,7 +73,7 @@ function leavePractice(){
 function retry(){if(game.practice)startPractice(game.practice.kind);else startRun();}
 function startApproach(){
   endDragging();game=mainGame;
-  if(arrival.phase!=='title')arrival.reset();arrival.begin();game.reset(best);game.daily=daily;game.phase='ready';paused=false;finished=false;
+  if(arrival.phase!=='title')arrival.reset();outdoor.reset();arrival.begin();game.reset(best);game.daily=daily;game.phase='ready';paused=false;finished=false;
   endDragging();hidePanels();canvas.setAttribute('aria-label',OUTDOOR_LABEL);sound.setScene('outside');sound.setPaused(false);sound.unlock();updateSound();
   $('score').textContent='Outside the tower.';$('hint').textContent='';
 }
@@ -223,6 +223,7 @@ function frame(now){
     for(const event of arrival.drainEvents()){
       sound.event(event);
       if(event.type==='gate-enter'){$('hint').textContent='';endDragging();}
+      if(event.type==='gate-close')outdoor.shake(2.2,.24);
       if(event.type==='entered')startRun(true);
     }
   }
@@ -234,7 +235,12 @@ function frame(now){
         const first=event.introduction?'First encounter. ':'';
         message(first+{sleeper:'Slow down. Pause to close the eye.',bell:'Stop before the bell. Wait for three tolls.',spear:'Four spear sockets. Wait for them to retract.',ghost:'Eyes in the window. Stand still until they fade.',retract:'No carpet: these steps slide. Watch the torn edges.',crumble:'This cracked step will not hold for long.',watcher:'A mask in the window. Stand still.'}[event.kind],event.introduction?5:3.2);
       }
-      if(event.type==='toll')message(['','I  ·  ·    Stop before the bell','I  I  ·    Stand still','I  I  I    Hold still'][event.count],1.3);
+      if(event.type==='toll'){
+        renderer.shake(event.count===3?2.1:event.count===2?1.4:1,event.count===3?.24:.15);
+        message(['','I  ·  ·    Stop before the bell','I  I  ·    Stand still','I  I  I    Hold still'][event.count],1.3);
+      }
+      if(event.type==='death')renderer.shake(event.kind==='spear'||event.kind==='bell'?2.4:1.8,.24);
+      if((event.type==='spear-out'||event.type==='stone-in')&&event.distance<3.5)renderer.shake(1,.12);
       if(event.type==='warning'&&event.kind==='sleeper')message('The eye is opening. Stop!',1);
       if(event.type==='clear')message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);
       if(event.type==='milestone')message(`${event.n} steps into the dark.`,2.5);
@@ -243,7 +249,7 @@ function frame(now){
         if(zone.start===event.n)renderer.showRegion(zone.name,game.time);
         message((zone.start===event.n?zone.name:'A quiet landing')+' · Rest a while, or keep climbing.',5.5);
       }
-      if(event.type==='warning'&&event.kind==='crumble')message('The step is breaking. Move or retreat!',1);
+      if(event.type==='warning'&&event.kind==='crumble'){renderer.shake(1.2,.14);message('The step is breaking. Move or retreat!',1);}
     }
     if(game.phase==='playing'){
       if(game.warningGhost){$('hint').textContent='Stand still …';hintUntil=game.time+.1;}
