@@ -144,6 +144,12 @@ export function skyClouds(time,width=240,reduced=false){
     return [0,span].map(offset=>({x:base-offset,y:height,width:68+i*16,shade:56+i*14}));
   });
 }
+export function constellationCount(highest=100){
+  return Math.min(10,2+Math.floor(Math.log10(Math.max(100,highest)/100)*3+.15));
+}
+export function visitorAppears(stop,layout=null){
+  return stop>=200&&(stop===200||stop===500||(layout?layout.random(stop,73)<.24:false));
+}
 export function landingDetails(stop,layout=null){
   const major=stop>=1000&&Math.abs(Math.log10(stop)-Math.round(Math.log10(stop)))<1e-9;
   const r=layout?layout.random(stop,23):seeded(stop+937);
@@ -185,14 +191,20 @@ function storyForBand(band,layout=null){
   const start=Math.floor(seeded(band+613)*81);
   // One quiet detail per 96-stair band. The coprime stride examines each
   // candidate once; its result never depends on the camera or visit order.
-  for(let i=0;i<81;i++){
-    const n=band*96+8+(start+i*29)%81;if(n<16||nearRestArea(n,9))continue;
-    let clear=true;
-    for(let k=n-4;k<=n+4;k++)if(hazardAt(k,layout)||retractGroupAt(k,layout)){clear=false;break;}
-    if(!clear)continue;
-    for(let k=n-5;k<=n+5;k++)if(structureAt(k,layout)){clear=false;break;}
-    if(clear){story={n,kind:['mural','sconce','sealed'][band%3]};break;}
-  }
+  const pick=preferRange=>{
+    for(let i=0;i<81;i++){
+      const n=band*96+8+(start+i*29)%81;
+      if(n<16||nearRestArea(n,9))continue;
+      if(preferRange&&band===0&&(n<28||n>84))continue;
+      let clear=true;
+      for(let k=n-4;k<=n+4;k++)if(hazardAt(k,layout)||retractGroupAt(k,layout)){clear=false;break;}
+      if(!clear)continue;
+      for(let k=n-5;k<=n+5;k++)if(structureAt(k,layout)){clear=false;break;}
+      if(clear)return {n,kind:['mural','sconce','sealed'][band%3]};
+    }
+    return null;
+  };
+  story=pick(true)||pick(false);
   if(storyCache.size>=128)storyCache.delete(storyCache.keys().next().value);
   storyCache.set(band,story);return story;
 }

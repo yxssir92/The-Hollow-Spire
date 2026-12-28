@@ -114,6 +114,10 @@ export class Soundscape {
       this.tone(f*2.03,.82,.13,'sine');
       this.tone(f*4.12,.4,.06,'sine');
     }
+    if(event.type==='visitor'){
+      this.tone(330,.95,.055,'sine',311,680,0,this.effectsBus);
+      this.tone(495,.7,.028,'sine',466,900,.14,this.effectsBus);
+    }
     if(event.type==='milestone'){
       // A restrained, bell-like partial stack, with a finite tail.
       this.tone(220,1.7,.17,'triangle',220,1600);

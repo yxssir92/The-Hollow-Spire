@@ -205,7 +205,7 @@ export class Game {
     this.phase='playing';this.position=0;this.segment=0;this.highest=0;this.time=0;
     this.motion=null;this.queued=0;this.dragging=false;this.directCamera=false;this.dragPose=null;this.dragMovingUntil=0;this.ghosts=new Map();this.crumbling=new Map();
     this.encounter=null;this.events=[];this.announced=new Set();this.death=null;this.deathAge=0;
-    this.reliefUntil=0;this.passedSpears=new Set();this.dragSpeed=0;this.gaitDistance=0;
+    this.reliefUntil=0;this.passedSpears=new Set();this.visitedFigures=new Set();this.dragSpeed=0;this.gaitDistance=0;
     this.bestScore=Number.isFinite(best)?Math.max(0,best):0;this.recordAt=null;this.milestoneAt=null;this.milestone=0;this.daily=null;
     this.practice=null;this.minPosition=0;this.maxPosition=Infinity;this.idleAge=0;
   }
@@ -414,6 +414,13 @@ export class Game {
       if(ghost.still>=GHOST_STILL_TIME){
         ghost.state='cleared';ghost.clearedAt=this.time;this.events.push({type:'clear',kind:'ghost',n});
       }else if(this.position>n-.7)this.die(hazardAt(n,this.layout)==='watcher'?'watcher':'ghost',n);
+    }
+    const rest=this.benchRest;
+    if(rest.stop>=200&&rest.seat>.5&&this.idleAge>=4&&this.idleAge<9.5&&!this.visitedFigures.has(rest.stop)){
+      if(rest.stop===200||rest.stop===500||(this.layout&&this.layout.random(rest.stop,73)<.24)){
+        this.visitedFigures.add(rest.stop);
+        this.events.push({type:'visitor',stop:rest.stop});
+      }
     }
     // Only retain local state, even on exceptionally long runs.
     if(this.events.length>80)this.events.splice(0,this.events.length-80);

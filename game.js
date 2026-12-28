@@ -243,11 +243,12 @@ function frame(now){
       if((event.type==='spear-out'||event.type==='stone-in')&&event.distance<3.5)renderer.shake(1,.12);
       if(event.type==='warning'&&event.kind==='sleeper')message('The eye is opening. Stop!',1);
       if(event.type==='clear')message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);
+      if(event.type==='visitor')message('Someone watches from beyond the window…',3.4);
       if(event.type==='milestone')message(`${event.n} steps into the dark.`,2.5);
       if(event.type==='rest'){
         const zone=towerZone(event.n);
         if(zone.start===event.n)renderer.showRegion(zone.name,game.time);
-        message((zone.start===event.n?zone.name:'A quiet landing')+' · Rest a while, or keep climbing.',5.5);
+        message((zone.start===event.n?zone.name:'A quiet landing')+' · Rest on the bench a while and watch the sky.',6);
       }
       if(event.type==='warning'&&event.kind==='crumble'){renderer.shake(1.2,.14);message('The step is breaking. Move or retreat!',1);}
     }

@@ -1,5 +1,5 @@
 import { BELL_INTERVAL, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs';
-import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs';
+import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs';
 import { drawBoy, boyPose, deathPose, CloakSway } from './boy.mjs';
 export { ANGLE, RISE, projectStep } from './geometry.mjs';
 export const W = 240;
@@ -412,7 +412,7 @@ export class Renderer {
     crescent(g,mx,my,radius,9,-2,radius*radius*.85,'#bcbcbc');
     for(let i=0;i<24;i++){g.fillStyle=i%3?'#555':'#aaa';g.fillRect(Math.floor(seeded(i+301)*W),Math.floor(seeded(i+601)*this.H*.7),1,1);}
     for(const c of skyClouds(t,W,this.reduced.matches))this.cloud(g,Math.round(c.x),Math.round(c.y*this.H),c.width,`rgb(${c.shade},${c.shade},${c.shade})`);
-    const count=Math.min(STARS.length,2+Math.floor(Math.log10(Math.max(100,this.game.highest)/100)*3+.15));
+    const count=Math.min(STARS.length,constellationCount(this.game.highest));
     const x=21,y=Math.round(this.H*.19);
     for(let i=0;i<count;i++){
       const [dx,dy]=STARS[i],a={x:x+dx*2,y:y+dy*2};
@@ -430,7 +430,20 @@ export class Renderer {
     poly(g,opening,'#070707','#c5c5c5');
     g.save();g.beginPath();opening.forEach(([xx,yy],i)=>i?g.lineTo(xx,yy):g.moveTo(xx,yy));g.closePath();g.clip();
     // Keep one moon visible, including the sky's fade after waking.
-    if(this.skyAmount<=0)crescent(g,Math.round(moon.x),Math.round(moon.y),moon.r,3,-1,36,'#fff');
+    if(this.skyAmount<=0){
+      crescent(g,Math.round(moon.x),Math.round(moon.y),moon.r,3,-1,36,'#fff');
+      // As soon as the traveller sits on the bench, the growing constellation glimmers in the window sky.
+      if(this.game.benchRest.seat>.35&&this.game.benchRest.stop===stop){
+        const count=Math.min(STARS.length,constellationCount(this.game.highest));
+        const cx=Math.round(x+2),cy=Math.round(anchor.y-82);
+        for(let i=0;i<count;i++){
+          const [dx,dy]=STARS[i],sx=cx+Math.round(dx*.55),sy=cy+Math.round(dy*.55);
+          if(i)pixelLine(g,{x:cx+Math.round(STARS[i-1][0]*.55),y:cy+Math.round(STARS[i-1][1]*.55)},{x:sx,y:sy},'#666');
+          g.fillStyle='#eee';g.fillRect(sx,sy,1,1);
+          if(i===count-1){g.fillRect(sx-1,sy,3,1);g.fillRect(sx,sy-1,1,3);}
+        }
+      }
+    }
     for(const [dx,dy] of [[11,-13],[-9,11],[7,18]]){g.fillStyle='#ddd';g.fillRect(Math.round(moon.x)+dx,Math.round(moon.y)+dy,1,1);}
     const drift=this.reduced.matches?0:Math.floor(Math.sin(this.game.time*.18)*3);
     poly(g,[[moon.x-13+drift,moon.y+8],[moon.x-8+drift,moon.y+5],[moon.x-1+drift,moon.y+7],[moon.x+9+drift,moon.y+6],[moon.x+14+drift,moon.y+10],[moon.x-10+drift,moon.y+10]],'#292929');
@@ -443,12 +456,18 @@ export class Renderer {
       // A distant sea of cloud below the larger broken opening.
       pixelLine(g,{x:x-34,y:anchor.y-22},{x:x+34,y:anchor.y-25},'#999');
     }
-    if(stop>=200&&this.game.benchRest.seat&&this.game.benchRest.stop===stop){
+    if(visitorAppears(stop,this.game.layout)&&this.game.benchRest.seat>.5&&this.game.benchRest.stop===stop){
       const age=this.game.idleAge;
-      if(age>5&&age<9&&(stop===500||this.game.layout?.random(stop,73)<.24)){
+      if(age>4&&age<9.5){
+        const vis=Math.min(1,(age-4)/.6,(9.5-age)/.6);
         const xx=Math.round(x-6),yy=Math.round(anchor.y-59);
-        pixelPoly(g,[[xx-7,yy+22],[xx-4,yy+5],[xx-5,yy],[xx,yy-7],[xx+5,yy],[xx+4,yy+5],[xx+8,yy+22]],'#999');
-        g.fillStyle='#090909';g.fillRect(xx-3,yy,7,5);g.fillStyle='#fff';g.fillRect(xx,yy+1,1,2);
+        g.save();g.globalAlpha=vis;
+        pixelPoly(g,[[xx-7,yy+22],[xx-4,yy+5],[xx-5,yy],[xx,yy-7],[xx+5,yy],[xx+4,yy+5],[xx+8,yy+22]],'#aaa');
+        g.fillStyle='#090909';g.fillRect(xx-3,yy,7,5);
+        g.fillStyle='#fff';g.fillRect(xx-1,yy+1,1,2);g.fillRect(xx+1,yy+1,1,2);
+        // Small pale lantern spark held at the figure's side.
+        g.fillRect(xx+6,yy+10,2,2);
+        g.restore();
       }
     }
     g.restore();
@@ -611,12 +630,13 @@ export class Renderer {
     const at=(dx,dy)=>({x:x+dx*scale,y:y+dy});
     const stroke=(a,b,color='#aaa')=>pixelLine(g,at(...a),at(...b),color);
     const face=(points,fill,edge=null)=>poly(g,points.map(([dx,dy])=>[x+dx*scale,y+dy]),fill,edge);
-    if(p.z>.5){
+    if(p.z>.38){
       const msg=INSCRIPTIONS[Math.floor(n/96)%INSCRIPTIONS.length];
-      const xx=Math.round(x),yy=Math.round(y-47);
-      g.fillStyle='#111';g.fillRect(xx-msg.length*2-2,yy-2,msg.length*4+4,9);
-      pixelText(g,msg,xx-msg.length*2,yy,'#eee');
-      pixelText(g,'/\\',xx-4,yy-8,'#eee');
+      const xx=Math.round(x),yy=Math.round(y-47),w=msg.length*4+4;
+      g.fillStyle='#111';g.fillRect(xx-msg.length*2-2,yy-3,w,11);
+      g.fillStyle='#aaa';g.fillRect(xx-msg.length*2-1,yy-3,w-2,1);g.fillRect(xx-msg.length*2-1,yy+7,w-2,1);
+      pixelText(g,msg,xx-msg.length*2,yy,'#fff');
+      pixelText(g,'/\\',xx-4,yy-9,'#fff');
     }
     if(kind==='mural'){
       // A faded spiral and a small torch: traces of earlier travellers.

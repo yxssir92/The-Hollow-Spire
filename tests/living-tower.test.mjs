@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,TowerLayout,hazardAt,hazardsAround,retractGroupAt,retractCount,hazardState,restStopsAround,STEP_TIME} from '../game-core.mjs';
-import {carpetGeometry,wallFeaturesAround,landingDetails,restLandingGeometry,skyClouds} from '../geometry.mjs';
+import {carpetGeometry,wallFeaturesAround,landingDetails,restLandingGeometry,skyClouds,constellationCount,visitorAppears} from '../geometry.mjs';
 import {boyPose} from '../boy.mjs';
 import {MELODY,BEAT_TIME,melodyAt,musicProfile,Soundscape} from '../audio.mjs';
 const place=(g,n)=>{g.position=g.segment=g.highest=n;return g;};
@@ -118,4 +118,19 @@ test('music modulates at phrase boundaries and reset starts the current region i
   sound.ambient(2*BEAT_TIME+.001,160);assert.equal(sound.musicStep,0);
   sound.ambient(32*BEAT_TIME+.001,160);assert.equal(sound.musicStep,160);
   sound.reset();sound.ambient(5*BEAT_TIME,320);assert.equal(sound.musicStep,320);
+});
+
+test('the mysterious visitor appears reliably at 200 and 500 once seated and emits one whisper event',()=>{
+  assert.equal(visitorAppears(100),false);
+  assert.equal(visitorAppears(200),true);
+  assert.equal(visitorAppears(500),true);
+  assert.ok(constellationCount(500)>constellationCount(100));
+  const g=place(new Game({seed:42}),202);g.phase='playing';
+  g.tick(3.5);assert.equal(g.drainEvents().some(e=>e.type==='visitor'),false);
+  g.tick(1);const visits=g.drainEvents().filter(e=>e.type==='visitor');
+  assert.equal(visits.length,1);assert.equal(visits[0].stop,200);
+  g.tick(3);assert.equal(g.drainEvents().some(e=>e.type==='visitor'),false);
+  // First wall story ("FIND ME") sits comfortably in the early tower before step 90.
+  const firstStory=wallFeaturesAround(0,0,95,new TowerLayout(42)).find(f=>['mural','sconce','sealed'].includes(f.kind));
+  assert.ok(firstStory&&firstStory.n>=28&&firstStory.n<=84);
 });
