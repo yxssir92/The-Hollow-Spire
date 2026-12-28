@@ -12,11 +12,31 @@ export const melodyAt=(time,step=0)=>{
 const frequency=midi=>440*2**((midi-69)/12);
 export const spearVolume=distance=>.48*Math.max(0,1-Math.abs(distance)/11)**1.4;
 export function footstepProfile(environment='stone'){
-  return ({open:{body:.1,volume:.43,cutoff:330,noise:.13,echoes:[]},arch:{body:.16,volume:.47,cutoff:510,noise:.18,echoes:[.06,.115]},gallery:{body:.14,volume:.45,cutoff:440,noise:.16,echoes:[.075]}})[environment]||{body:.14,volume:.5,cutoff:480,noise:.21,echoes:[]};
+  return ({
+    open:{body:.1,volume:.43,cutoff:330,noise:.13,echoes:[]},
+    arch:{body:.16,volume:.47,cutoff:510,noise:.18,echoes:[.06,.115]},
+    gallery:{body:.14,volume:.45,cutoff:440,noise:.16,echoes:[.075]},
+    ice:{body:.11,volume:.46,cutoff:820,noise:.24,echoes:[],glint:1320},
+    void:{body:.15,volume:.44,cutoff:340,noise:.14,echoes:[.095],hollow:62}
+  })[environment]||{body:.14,volume:.5,cutoff:480,noise:.21,echoes:[]};
+}
+const REGION_AUDIO=[
+  {start:0,id:'damp',interval:7.2},
+  {start:100,id:'gallery',interval:6.4},
+  {start:200,id:'roots',interval:4.4},
+  {start:500,id:'ice',interval:5.0},
+  {start:1000,id:'clouds',interval:5.4},
+  {start:2000,id:'stars',interval:5.8},
+  {start:5000,id:'void',interval:6.8}
+];
+export function regionSoundProfile(step=0){
+  const s=Math.max(0,Number.isFinite(step)?step:0);
+  for(let i=REGION_AUDIO.length-1;i>0;i--)if(s>=REGION_AUDIO[i].start)return REGION_AUDIO[i];
+  return REGION_AUDIO[0];
 }
 export class Soundscape {
-  constructor(){this.enabled=true;this.paused=false;this.scene='tower';this.lastBeat=-1;this.lastWind=-1;this.musicStep=null;this.musicVolume=this.effectsVolume=1;try{this.enabled=window.localStorage?.getItem('nachtwendel-audio')!=='off';}catch{}}
-  reset(){this.lastBeat=-1;this.musicStep=null;}
+  constructor(){this.enabled=true;this.paused=false;this.scene='tower';this.lastBeat=-1;this.lastWind=-1;this.lastAccent='';this.musicStep=null;this.musicVolume=this.effectsVolume=1;try{this.enabled=window.localStorage?.getItem('nachtwendel-audio')!=='off';}catch{}}
+  reset(){this.lastBeat=-1;this.lastAccent='';this.musicStep=null;}
   unlock(){
     if(!this.enabled)return;
     try{
@@ -47,7 +67,7 @@ export class Soundscape {
   }
   setScene(scene){
     if(scene===this.scene)return;
-    this.scene=scene;this.lastBeat=this.lastWind=-1;this.musicStep=null;
+    this.scene=scene;this.lastBeat=this.lastWind=-1;this.lastAccent='';this.musicStep=null;
     if(this.outsideBus)this.outsideBus.gain.setTargetAtTime(scene==='outside'?1:0,this.context.currentTime,.06);
   }
   toggle(){this.enabled=!this.enabled;try{window.localStorage?.setItem('nachtwendel-audio',this.enabled?'on':'off');}catch{}if(this.enabled)this.unlock();this.apply();}
@@ -64,6 +84,8 @@ export class Soundscape {
     const profile=footstepProfile(environment);
     this.tone(88+(n%2)*7,profile.body,profile.volume,'sine',38);
     for(const [i,delay] of profile.echoes.entries())this.tone(82,.16,.07/(i+1),'triangle',37,420,delay);
+    if(profile.glint)this.tone(profile.glint+(n%3)*95,.055,.03,'sine',profile.glint*1.15);
+    if(profile.hollow)this.tone(profile.hollow,.22,.05,'sine',profile.hollow*.78,220,.02);
     this.tone(47,.18,.08,'triangle',31,240);
     const c=this.context,t=c.currentTime,source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();
     source.buffer=this.noise;filter.type='lowpass';filter.frequency.value=profile.cutoff;
@@ -122,8 +144,46 @@ export class Soundscape {
     if(event.type==='clear')this.tone(230,.25,.08,'sine',310);
     if(event.type==='death'){this.tone(110,.35,.35,'sawtooth',24,500);try{navigator.vibrate?.(18);}catch{}}
   }
+  regionAccent(step=0,slot=1,sleep=0){
+    if(!this.context||!this.enabled||this.paused||this.scene!=='tower')return;
+    const {id}=regionSoundProfile(step),soft=1-Math.min(1,Math.max(0,sleep))*.45;
+    const bus=this.effectsBus;
+    if(id==='damp'){
+      this.tone(185+(slot%3)*18,.09,.028*soft,'sine',255+(slot%2)*25,0,0,bus);
+    }else if(id==='gallery'){
+      const base=144+(slot%3)*12;
+      this.tone(base,.85,.032*soft,'triangle',base*.96,420,0,bus);
+      this.tone(base*1.5,.55,.016*soft,'sine',base*1.48,0,.04,bus);
+    }else if(id==='roots'){
+      const f=590+(slot%4)*65;
+      this.tone(f,.07,.048*soft,'sine',f*1.58,0,0,bus);
+      this.tone(f*1.22,.06,.018*soft,'sine',f*1.72,0,.085,bus);
+    }else if(id==='ice'){
+      const pair=[[1174,1568],[1318,1760],[1046,1568]][slot%3];
+      this.tone(pair[0],.52,.03*soft,'sine',pair[0]*1.01,0,0,bus);
+      this.tone(pair[1],.38,.017*soft,'sine',pair[1],0,.04,bus);
+    }else if(id==='clouds'){
+      if(!this.context.createBufferSource||!this.noise)return;
+      const c=this.context,t=c.currentTime,source=c.createBufferSource(),filter=c.createBiquadFilter(),gain=c.createGain();
+      source.buffer=this.noise;source.playbackRate.value=.52;filter.type='lowpass';filter.frequency.value=520;
+      gain.gain.setValueAtTime(.001,t);gain.gain.linearRampToValueAtTime(.065*soft,t+.38);
+      gain.gain.setValueAtTime(.045*soft,t+1.15);gain.gain.exponentialRampToValueAtTime(.001,t+1.82);
+      source.connect(filter);filter.connect(gain);gain.connect(bus);source.start(t);source.stop(t+1.88);
+    }else if(id==='stars'){
+      const f=[587,659,784,880][slot%4];
+      this.tone(f,1.25,.026*soft,'sine',f,0,0,bus);
+      this.tone(f*1.5,.85,.013*soft,'sine',f*1.5,0,.08,bus);
+    }else if(id==='void'){
+      this.tone(55,.14+1.26,.062*soft,'triangle',41,220,0,bus);
+      this.tone(110,.8,.018*soft,'sine',103,320,.06,bus);
+    }
+  }
   ambient(time,step=0,sleep=0){
     if(!this.context||!this.enabled||this.paused||this.scene!=='tower')return;
+    const region=regionSoundProfile(step);
+    const slot=Math.floor(Math.max(0,time)/region.interval);
+    const key=`${region.id}:${slot}`;
+    if(slot>=1&&key!==this.lastAccent){this.lastAccent=key;this.regionAccent(step,slot,sleep);}
     const beat=Math.floor(time/BEAT_TIME);if(beat===this.lastBeat)return;this.lastBeat=beat;
     // Modulate at a phrase boundary so bass tails and the familiar motif stay coherent.
     if(this.musicStep===null||beat%MELODY.length===0)this.musicStep=step;

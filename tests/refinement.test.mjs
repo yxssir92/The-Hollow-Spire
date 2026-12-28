@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Game,TowerLayout,hazardsAround,hazardAt,retractCount,restStopsAround,seeded} from '../game-core.mjs';
 import {SkyFade,pathAngle,ANGLE,projectSurface,projectStep,stairStyleAt,treadGeometry,carpetGeometry,wallFeaturesAround,quietMoment,footstepEnvironment} from '../geometry.mjs';
-import {Soundscape,footstepProfile} from '../audio.mjs';
+import {Soundscape,footstepProfile,regionSoundProfile} from '../audio.mjs';
 
 test('the sleeping sky fades for 0.7 seconds while movement and wake-up remain immediate',()=>{
   const sky=new SkyFade(),g=new Game({seed:12});g.phase='playing';g.position=g.segment=g.highest=102;g.idleAge=16;
@@ -72,4 +72,32 @@ test('footstep acoustics distinguish open landings, arches and galleries with on
   const sound=new Soundscape();sound.context={currentTime:0,createBufferSource(){const source={...node(),start(){},stop(t){sources.push(t);}};return source;},createBiquadFilter(){return {...node(),frequency:{value:0}};},createGain(){return {...node(),gain:param()};}};
   sound.tone=(...args)=>tones.push(args);sound.knock(4,'arch');assert.equal(tones.length,4);assert.ok(tones.slice(1,3).every(t=>t[6]<=.12));assert.deepEqual(sources,[.07]);
   tones.length=0;sound.knock(4,'open');assert.equal(tones.length,2);
+  assert.equal(footstepEnvironment(520),'ice');assert.equal(footstepEnvironment(5020),'void');
+  assert.ok(footstepProfile('ice').cutoff>footstepProfile('stone').cutoff);
+  assert.ok(footstepProfile('ice').glint>1000);
+  assert.ok(footstepProfile('void').echoes.length===1&&footstepProfile('void').hollow>0);
+  tones.length=0;sound.knock(520,'ice');assert.equal(tones.length,3);
+});
+test('all seven regions emit finite accents on the effects bus and soften during sleep',()=>{
+  const stops=[],tones=[],node=()=>({connect(){}}),param=()=>({setValueAtTime(){},linearRampToValueAtTime(){},exponentialRampToValueAtTime(){}});
+  const sound=new Soundscape();sound.effectsBus={id:'fx'};sound.musicBus={id:'music'};sound.noise={};
+  sound.context={currentTime:0,createBufferSource(){return {...node(),playbackRate:{value:1},start(){},stop(t){stops.push(t);}};},createBiquadFilter(){return {...node(),frequency:{value:0}};},createGain(){return {...node(),gain:param()};}};
+  sound.tone=(...args)=>tones.push(args);
+  const steps=[10,120,250,550,1050,2050,5050];
+  const ids=steps.map(s=>regionSoundProfile(s).id);
+  assert.deepEqual(ids,['damp','gallery','roots','ice','clouds','stars','void']);
+  for(const s of steps){
+    tones.length=0;stops.length=0;
+    sound.regionAccent(s,2,0);
+    if(regionSoundProfile(s).id==='clouds'){
+      assert.equal(stops.length,1);assert.ok(stops[0]>0&&stops[0]<3);
+    }else{
+      assert.ok(tones.length>=1);
+      assert.ok(tones.every(t=>t[7]===sound.effectsBus));
+    }
+  }
+  tones.length=0;sound.regionAccent(250,2,0);const awake=tones[0][2];
+  tones.length=0;sound.regionAccent(250,2,1);const asleep=tones[0][2];
+  assert.ok(asleep<awake);
+  tones.length=0;sound.setPaused(true);sound.regionAccent(250,2,0);assert.equal(tones.length,0);
 });

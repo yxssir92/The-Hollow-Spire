@@ -88,7 +88,8 @@ export class ScreenShake {
 export function footstepEnvironment(position,layout=null){
   if(nearRestArea(position,1))return 'open';
   if(wallFeaturesAround(position,3,3,layout).some(f=>f.kind==='arch'))return 'arch';
-  return towerZone(position).id==='gallery'?'gallery':'stone';
+  const id=towerZone(position).id;
+  return id==='gallery'||id==='ice'||id==='void'?id:'stone';
 }
 export function quietMoment(features,position,time,layout=null,reduced=false){
   if(reduced||hazardsAround(position,8,8,layout).length||nearRestArea(position,5))return null;
