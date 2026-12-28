@@ -1,0 +1,12 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hollow Spire · Atmosphere check</title><link rel="stylesheet" href="style.css"><style>nav{position:absolute;bottom:18px;left:12px;right:12px;display:flex;gap:4px;flex-wrap:wrap}nav button{font-size:10px;background:#10100f;border:1px solid #e5e3da;padding:4px 8px}output{position:absolute;top:100px;left:20px;font-size:11px}</style><main class="game"><canvas id="world"></canvas><button id="pause" disabled hidden></button><output id="state"></output><nav id="controls"></nav></main><script type="module">
+import {Game} from './game-core.mjs';import {Renderer} from './renderer.mjs';
+const game=new Game({seed:null}),renderer=new Renderer(document.querySelector('canvas'));let last=0;
+function scene(kind){
+ game.reset();game.position=game.segment=game.highest={Cellars:5,Galleries:210,Heights:350,Coat:5,Glance:5,Warmth:5,Window:32,Door:265}[kind];
+ game.phase='paused';game.time=1;game.idleAge={Coat:3.8,Glance:10.8,Warmth:18.2}[kind]||0;renderer.reset();renderer.camera=game.position;
+ document.getElementById('state').textContent=kind;
+}
+for(const name of ['Cellars','Galleries','Heights','Coat','Glance','Warmth','Window','Door']){const button=document.createElement('button');button.textContent=name;button.onclick=()=>scene(name);document.getElementById('controls').append(button);}
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;renderer.draw(game,dt);requestAnimationFrame(frame);}
+scene('Cellars');new ResizeObserver(()=>renderer.resize()).observe(document.querySelector('canvas'));requestAnimationFrame(frame);
+</script></html>

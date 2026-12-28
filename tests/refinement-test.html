@@ -1,0 +1,38 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hollow Spire · Refinement check</title><link rel="stylesheet" href="style.css"><style>nav{position:absolute;bottom:12px;left:12px;right:12px;display:flex;gap:3px;flex-wrap:wrap}nav button{font-size:10px;background:#10100f;border:1px solid #e5e3da;padding:3px 7px}output{position:absolute;top:100px;left:18px;right:18px;font-size:10px;line-height:1.5;white-space:pre-line}</style><main class="game"><canvas id="world"></canvas><button id="pause" disabled hidden></button><output></output><nav></nav></main><script type="module">
+import {Game,TowerLayout,SwipeGesture,hazardsAround,seeded} from './game-core.mjs';
+import {Renderer} from './renderer.mjs';import {landingDetails,wallFeaturesAround,quietMoment,footstepEnvironment} from './geometry.mjs';import {Soundscape} from './audio.mjs';
+const canvas=document.querySelector('canvas'),game=new Game(),renderer=new Renderer(canvas),gesture=new SwipeGesture(),sound=new Soundscape();sound.enabled=true;
+let last=0,pointer=null,start=0,music=false,musicStep=0,wakeTime=null,wakeReport=[],notice='';
+function scene(n=102,age=0,kind=null){game.reset();if(kind){let seed=0;while(landingDetails(n-2,new TowerLayout(seed)).remnant!==kind)seed++;game.layout=new TowerLayout(seed);}
+ game.position=n;game.segment=game.highest=Math.floor(n);game.idleAge=age;game.directCamera=true;renderer.reset();renderer.camera=n;}
+for(const name of ['Sleep','Wake gently','Tight helix','Worn edges','Quiet shadow','High dust','First encounter','New run','Arch step','Open step','Stone step','Pause','Clean view']){
+ const button=document.createElement('button');button.textContent=name;button.onclick=()=>{
+  if(name==='Clean view'){document.querySelector('nav').hidden=true;document.querySelector('output').hidden=true;return;}
+  if(name==='Sleep'){scene(102,16);return;}
+  if(name==='Wake gently'){wakeTime=game.time;wakeReport=[];game.dragBy(.12,1);game.endDrag();return;}
+  if(name==='Tight helix'){scene(180);return;}if(name==='Worn edges'){scene(218);return;}
+  if(name==='New run'){scene(0);return;}
+  if(name==='First encounter'){scene(0);game.layout=new TowerLayout(42);game.position=game.layout.introductions[0].n-7.7;game.segment=game.highest=Math.floor(game.position);renderer.camera=game.position;notice='';return;}
+  if(name==='Quiet shadow'||name==='High dust'){
+   const layout=new TowerLayout(42),features=wallFeaturesAround(0,0,1000,layout);
+   for(const f of features){const t=56-seeded(f.n+901)*56+(f.kind==='normal'?1.4:1),m=quietMoment([f],f.n,t,layout);
+    if(f.n>=24&&m&&m.kind===(name==='Quiet shadow'?'shadow':'dust')){scene(name==='Quiet shadow'?f.n-2.5:f.n);game.layout=layout;game.time=t;return;}}
+   return;
+  }
+  if(name==='Pause'){game.phase==='paused'?game.resume():game.pause();return;}
+  sound.unlock();sound.knock(4,{'Arch step':'arch','Open step':'open','Stone step':'stone'}[name]);
+ };document.querySelector('nav').append(button);
+}
+const command=input=>{if(input?.swipe)game.dragBy(input.delta,input.speed);else if(input)game.requestStep(input.direction);};
+canvas.onpointerdown=e=>{e.preventDefault();pointer=e.pointerId;start=e.timeStamp;canvas.setPointerCapture(pointer);const r=canvas.getBoundingClientRect();gesture.begin(e.clientX,e.clientY,r.width,r.left,e.timeStamp);};
+canvas.onpointermove=e=>{if(pointer===e.pointerId)command(gesture.update(e.clientX,e.clientY,e.timeStamp));};
+canvas.onpointerup=e=>{if(pointer!==e.pointerId)return;command(gesture.end(e.clientX,e.clientY,{tap:true,duration:e.timeStamp-start}));pointer=null;game.endDrag();};
+canvas.onpointercancel=()=>{pointer=null;gesture.cancel();game.endDrag();};
+window.addEventListener('keydown',e=>{if(e.key==='ArrowRight')game.requestStep(1);if(e.key==='ArrowLeft')game.requestStep(-1);});
+function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;game.tick(dt);for(const e of game.drainEvents())if(e.type==='notice')notice=`${e.introduction?'First encounter':'Notice'}: ${e.kind}, ${Math.round((e.n-game.position)*10)/10} steps ahead`;
+ renderer.draw(game,dt);
+ if(wakeTime!==null&&game.time-wakeTime<1&&wakeReport.length<12){const age=game.time-wakeTime;if(age>=wakeReport.length*.09)wakeReport.push(renderer.skyAmount.toFixed(2));}if(music)sound.ambient(game.time,musicStep,game.benchRest.sleep);
+ const r=game.benchRest;document.querySelector('output').textContent=`Step ${game.position.toFixed(2)} · ${game.phase}\nSeat ${r.seat.toFixed(2)} · sleep ${r.sleep.toFixed(2)} · sky ${r.sky.toFixed(2)}\nSky fade ${renderer.skyAmount.toFixed(2)}\nWake samples ${wakeReport.join(' → ')}\n${notice}\nMoment ${renderer.moment?.kind??'none'}\nSeed ${game.layout?.seed}\n${game.hazards(0,80).map(h=>h.n+': '+h.kind).join(' · ')}`;
+ requestAnimationFrame(frame);
+}scene();new ResizeObserver(()=>renderer.resize()).observe(canvas);requestAnimationFrame(frame);
+</script></html>

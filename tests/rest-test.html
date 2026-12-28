@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hollow Spire · Rest landing check</title><link rel="stylesheet" href="style.css"><style>nav{position:absolute;bottom:16px;left:12px;right:12px;display:flex;gap:4px;flex-wrap:wrap}nav button{font-size:10px;background:#10100f;border:1px solid #e5e3da;padding:4px 8px}output{position:absolute;top:105px;left:18px;font-size:10px}</style><main class="game"><canvas id="world"></canvas><button id="pause" disabled hidden></button><output id="state"></output><nav id="controls"></nav></main><script type="module">
+import {Game,SwipeGesture,pathElevation} from './game-core.mjs';import {Renderer} from './renderer.mjs';
+const canvas=document.querySelector('canvas'),game=new Game(),renderer=new Renderer(canvas),gesture=new SwipeGesture();let last=0,walk=false,pointer=null,start=0,behind=false;
+function scene(n){game.reset();game.position=game.segment=game.highest=n;game.directCamera=true;renderer.reset();renderer.camera=n;walk=false;behind=false;}
+for(const name of ['99','100','102','104','105','200','500','1000','Walk across','Behind','Clean view']){
+ const button=document.createElement('button');button.textContent=name;button.onclick=()=>{
+  if(name==='Clean view'){document.querySelector('nav').hidden=true;document.querySelector('output').hidden=true;return;}
+  if(name==='Walk across'){scene(99);walk=true;return;}
+  if(name==='Behind'){scene(102);behind=true;return;}
+  scene(Number(name));
+ };document.getElementById('controls').append(button);
+}
+canvas.onpointerdown=e=>{e.preventDefault();pointer=e.pointerId;start=e.timeStamp;canvas.setPointerCapture(pointer);const rect=canvas.getBoundingClientRect();gesture.begin(e.clientX,e.clientY,rect.width,rect.left,e.timeStamp);};
+const command=input=>{if(input?.swipe)game.dragBy(input.delta,input.speed);else if(input)game.requestStep(input.direction);};
+canvas.onpointermove=e=>{if(pointer===e.pointerId)command(gesture.update(e.clientX,e.clientY,e.timeStamp));};
+canvas.onpointerup=e=>{if(pointer!==e.pointerId)return;command(gesture.end(e.clientX,e.clientY,{tap:true,duration:e.timeStamp-start}));pointer=null;game.endDrag();};
+canvas.onpointercancel=()=>{pointer=null;gesture.cancel();game.endDrag();};
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(walk&&!game.motion&&game.position<106)game.requestStep(1);game.tick(dt);game.drainEvents();
+ if(behind){game.directCamera=false;renderer.camera=80;renderer.draw(game,0);}else renderer.draw(game,dt);
+ document.querySelector('output').textContent=`Step ${game.position.toFixed(2)} · ${game.resting?'safe landing':'stairs'} · elevation ${pathElevation(game.position).toFixed(2)}`;requestAnimationFrame(frame);
+}
+scene(100);new ResizeObserver(()=>renderer.resize()).observe(canvas);requestAnimationFrame(frame);
+</script></html>

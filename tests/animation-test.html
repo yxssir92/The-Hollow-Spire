@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>The Hollow Spire · Walking poses</title><style>body{margin:0;background:#10100f;color:#e5e3da;font:14px monospace;display:grid;justify-items:center}h1{font-size:18px;font-weight:400;margin:20px}canvas{width:min(960px,100vw);height:auto;image-rendering:pixelated}</style><h1>Distance-driven walking cycle · eight sampled poses</h1><canvas width="480" height="230"></canvas><script type="module">
+import {drawBoy} from './boy.mjs';
+const canvas=document.querySelector('canvas'),g=canvas.getContext('2d');g.imageSmoothingEnabled=false;
+for(let i=0;i<8;i++){
+ const distance=i*.25,x=55+(i%4)*120,y=92+Math.floor(i/4)*112;
+ drawBoy(g,{x,y,motion:{from:0,to:1,elapsed:.11,duration:.22},distance,speed:9,time:0,climbing:true});
+ g.fillStyle='#e5e3da';g.font='7px monospace';g.fillText(String(i+1),x-3,y+13);
+}
+</script></html>

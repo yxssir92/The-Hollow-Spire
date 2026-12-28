@@ -1,0 +1,143 @@
+import { seeded } from './game-core.mjs';
+import { drawBoy, CloakSway } from './boy.mjs';
+const PAPER='#e5e3da',INK='#10100f';
+const BAYER=[0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
+function poly(g,p,fill,stroke=null){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}}
+function line(g,x,y,xx,yy,color){g.strokeStyle=color;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(xx,yy);g.stroke();}
+function arch(x,y,w,h){return [[x-w,y],[x-w,y-h+12],[x-w+3,y-h+5],[x,y-h],[x+w-3,y-h+5],[x+w,y-h+12],[x+w,y]];}
+// Two hand-lettered alphabets. The tall I doubles as the spire.
+function drawLogo(canvas){
+  if(!canvas)return;
+  const g=canvas.getContext('2d');
+  g.fillStyle=PAPER;
+  const small={
+    T:[31,21,4,4,4,4,14],H:[27,10,10,14,10,10,27],E:[31,9,10,14,10,9,31],
+    O:[14,17,17,17,17,17,14],L:[28,8,8,8,8,9,31],W:[21,21,21,21,21,21,10]
+  };
+  const large={
+    S:[127,195,385,385,192,112,60,14,7,259,259,198,508],
+    P:[510,99,99,99,99,102,124,96,96,96,96,96,240],
+    I:[124,56,56,56,56,56,56,56,56,56,56,56,124],
+    R:[510,99,99,99,99,102,124,120,108,102,102,99,243],
+    E:[511,99,97,96,100,108,124,108,100,96,97,99,511]
+  };
+  function letter(rows,x,y,w,scale){
+    rows.forEach((bits,j)=>{for(let i=0;i<w;i++)if(bits&(1<<(w-i-1)))g.fillRect(x+i*scale,y+j*scale,scale,scale);});
+  }
+  for(const [i,c] of [...'THE HOLLOW'].entries())if(c!==' ')letter(small[c],6+i*14,4,5,2);
+  for(const [i,c] of [...'SPIRE'].entries())letter(large[c],1+i*30,24,9,3);
+  g.fillRect(73,21,3,4);g.fillRect(74,18,1,6);
+  g.fillRect(47,66,20,1);g.fillRect(82,66,20,1);
+  letter([4,14,31,14,4],72,64,5,1);
+}
+export class Outdoor {
+  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();}
+  resize(){
+    this.scene.width=this.canvas.width;this.scene.height=this.canvas.height;this.g.imageSmoothingEnabled=false;
+    const top=parseFloat(getComputedStyle(document.getElementById('pause')).top)||7;
+    this.safeTop=Math.max(0,top-7)*this.canvas.width/this.canvas.getBoundingClientRect().width;
+  }
+  draw(arrival){
+    if(this.scene.width!==this.canvas.width||this.scene.height!==this.canvas.height)this.resize();
+    const g=this.g,W=this.scene.width,H=this.scene.height,t=this.reduced.matches?0:arrival.time,ground=Math.round(H*.775),horizon=Math.round(H*.55);
+    g.fillStyle='#101010';g.fillRect(0,0,W,H);
+    // Sparse fixed stars, then the moon and slowly travelling banks of cloud.
+    for(let i=0;i<90;i++){const x=Math.floor(seeded(i+7)*W),y=Math.floor(seeded(i+330)*H*.58);g.fillStyle=i%5?'#777':'#ddd';g.fillRect(x,y,1,1);}
+    const meteor=(t+12)%17;
+    if(meteor<.95){
+      for(let j=0;j<20;j++){
+        const u=(meteor-j*.012)/.7;if(u<0||u>1)continue;
+        g.fillStyle=j<3?'#fff':j<10?'#aaa':'#555';
+        g.fillRect(Math.round(223-u*83),Math.round(H*.235+u*28),1,1);
+      }
+    }
+    const mx=188,my=Math.round(H*.345),r=23;
+    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r){g.fillStyle=seeded((x+40)*71+y+90)>.92?'#aaa':'#eee';g.fillRect(mx+x,my+y,1,1);}
+    // Crater rims stay attached to the moon, never randomise each frame.
+    for(const [dx,dy,rr] of [[-8,-4,4],[9,5,6],[-3,13,3]]){g.strokeStyle='#999';g.beginPath();g.arc(mx+dx,my+dy,rr,0,Math.PI*1.6);g.stroke();}
+    for(let i=0;i<5;i++){
+      const x=((i*73+t*(i%2?1.3:.8))%340)-80,y=my-22+i*12;
+      poly(g,[[x,y+8],[x+8,y+3],[x+23,y+3],[x+31,y],[x+42,y+4],[x+67,y+5],[x+81,y+9],[x+57,y+12],[x+9,y+11]],i%2?'#282828':'#555');
+    }
+    // Open hills and pale fog.
+    poly(g,[[0,horizon-10],[35,horizon-20],[72,horizon-12],[120,horizon-26],[167,horizon-16],[210,horizon-24],[240,horizon-14],[240,ground],[0,ground]],'#4b4b4b');
+    poly(g,[[0,horizon+11],[52,horizon+2],[106,horizon+12],[158,horizon-1],[211,horizon+5],[240,horizon],[240,ground],[0,ground]],'#686868');
+    // Silver grass across a broad meadow, with a worn path to the threshold.
+    poly(g,[[0,horizon+35],[40,horizon+24],[104,horizon+30],[173,horizon+18],[240,horizon+28],[240,H],[0,H]],'#414141');
+    poly(g,[[47,ground-2],[70,ground-7],[240,ground+21],[240,ground+35],[145,ground+10],[58,ground+6]],'#777');
+    for(let i=0;i<720;i++){
+      const x=Math.floor(seeded(i*3+71)*W),y=Math.floor(horizon+26+seeded(i*7+312)*(H-horizon-22));
+      const h=2+Math.floor(seeded(i+54)*5),sway=Math.round(Math.sin(t*1.4+x*.05+y*.015)*1.5);
+      line(g,x,y,x-2+sway,y-h,'#9b9b9b');if(i%3===0)line(g,x,y,x+2+sway,y-h+1,'#bbb');
+    }
+    for(let i=0;i<40;i++){
+      const x=Math.floor(75+seeded(i+916)*160),y=Math.floor(ground-22+seeded(i+201)*(H-ground+12));
+      const bud=x+Math.round(2*Math.sin(t*1.4+x*.05+y*.015));
+      line(g,x,y,bud,y-5,'#999');g.fillStyle='#eee';g.fillRect(bud-2,y-6,5,1);g.fillRect(bud,y-8,1,5);g.fillStyle='#111';g.fillRect(bud,y-6,1,1);
+    }
+    // The tower is a heavy, faceted mass at the left of the moonlit landscape.
+    const top=-45,right=83;
+    poly(g,[[-10,top+7],[5,top],[20,top+4],[35,top-2],[54,top+5],[right,top+17],[right,ground+3],[-10,ground+9]],'#777','#111');
+    poly(g,[[-10,top+7],[16,top+2],[22,ground+5],[-10,ground+9]],'#242424');
+    poly(g,[[65,top+12],[83,top+17],[83,ground+3],[67,ground+6]],'#393939');
+    for(let row=0;row<(ground-top)/15;row++){
+      const y=top+row*15+7;
+      line(g,0,y,83,y+4,'#161616');
+      if(row%6===1){
+        poly(g,[[0,y-4],[86,y],[86,y+4],[0,y]],'#333','#090909');
+        line(g,0,y-4,86,y,'#bbb');
+      }
+      for(let col=0;col<5;col++){const x=col*19+(row%2)*9;const sy=y+x*.05;
+        line(g,x,sy,x,sy+15,'#111');
+        if(x<65&&seeded(row*17+col)>.4)line(g,x+1,sy+1,x+13,sy+2,'#aaa');}
+    }
+    // Narrow upper window and a deep, arched doorway.
+    for(const y of [H*.22,H*.45])poly(g,arch(47,y,4,26),'#0a0a0a','#aaa');
+    poly(g,arch(49,ground+1,22,74),'#bbb','#222');
+    poly(g,arch(49,ground,16,67),'#080808','#ddd');
+    for(let i=0;i<4;i++)for(const side of [-1,1])line(g,49+side*17,ground-i*12,49+side*22,ground-i*12,'#444');
+    // The title uses the same boy at the right, not a separate illustration.
+    this.dither(g,W,H);
+    const out=this.ctx;
+    const gate=arrival.phase==='gate',age=arrival.gateAge;
+    if(!gate||age<.49){
+      const x=205-arrival.progress*153-(gate?Math.min(1,age/.45)*9:0);
+      out.save();if(gate){out.beginPath();out.rect(26,ground-75,214,80);out.clip();}
+      drawBoy(out,{x,y:ground,step:Math.floor(arrival.position),motion:arrival.visualMotion,distance:arrival.walkDistance,climbing:false,time:t,idleAge:arrival.phase==='title'?arrival.time:0,torchWind:.65+.2*Math.sin(t*.8),speed:arrival.movementSpeed,cloakSway:this.cloak.update(arrival.time,arrival.movementSpeed,this.reduced.matches),emotion:'shy',reduced:this.reduced.matches},PAPER,INK);out.restore();
+    }
+    if(gate){
+      const c=arrival.closing;
+      out.save();out.beginPath();arch(49,ground,16,67).forEach(([x,y],i)=>i?out.lineTo(x,y):out.moveTo(x,y));out.closePath();out.clip();
+      for(const side of [-1,1]){
+        const edge=side<0?33:65,width=Math.ceil(16*c),x=side<0?edge:edge-width;
+        out.fillStyle=INK;out.fillRect(x,ground-70,width,72);
+        out.fillStyle=PAPER;if(width)out.fillRect(side<0?x+width-1:x,ground-70,1,70);
+        for(let j=0;j<width;j+=4){out.fillStyle=PAPER;for(let yy=ground-65;yy<ground;yy+=4)if((j+yy)%8===0)out.fillRect(x+j,yy,1,1);}
+        if(c>.65){out.fillStyle=PAPER;out.fillRect(side<0?45:52,ground-28,2,4);}
+      }
+      out.restore();
+      const darkness=Math.max(0,Math.min(1,(age-.92)/.63));this.veil(darkness,W,H);
+    }
+    if(arrival.phase==='outside'){
+      const x=9,y=Math.round(12+this.safeTop);out.fillStyle=PAPER;out.fillRect(x,y,10,14);out.fillStyle=INK;out.fillRect(x+1,y+1,8,12);
+      out.fillStyle=PAPER;out.fillRect(x+3,y+3,1,7);out.fillRect(x+6,y+3,1,7);
+    }
+  }
+  dither(g,W,H){
+    const img=g.getImageData(0,0,W,H),d=img.data;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      const i=(y*W+x)*4,lum=Math.max(0,(d[i]-15)/240),on=lum>(BAYER[(y&7)*8+(x&7)]+.5)/64;
+      d[i]=on?229:16;d[i+1]=on?227:16;d[i+2]=on?218:15;d[i+3]=255;
+    }
+    this.ctx.putImageData(img,0,0);
+  }
+  veil(amount,W=this.canvas.width,H=this.canvas.height){
+    const level=Math.max(0,Math.min(64,Math.round(amount*64)));if(!level)return;
+    if(!this.veils.has(level)){
+      const tile=document.createElement('canvas');tile.width=tile.height=8;const g=tile.getContext('2d');g.fillStyle=INK;
+      for(let y=0;y<8;y++)for(let x=0;x<8;x++)if(BAYER[y*8+x]<level)g.fillRect(x,y,1,1);
+      this.veils.set(level,this.ctx.createPattern(tile,'repeat'));
+    }
+    this.ctx.fillStyle=this.veils.get(level);this.ctx.fillRect(0,0,W,H);
+  }
+}

@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hollow Spire · Living tower check</title><link rel="stylesheet" href="style.css"><style>nav{position:absolute;bottom:12px;left:12px;right:12px;display:flex;gap:3px;flex-wrap:wrap}nav button{font-size:10px;background:#10100f;border:1px solid #e5e3da;padding:3px 7px}output{position:absolute;top:100px;left:18px;right:18px;font-size:10px;line-height:1.5;white-space:pre-line}</style><main class="game"><canvas id="world"></canvas><button id="pause" disabled hidden></button><output></output><nav></nav></main><script type="module">
+import {Game,TowerLayout,SwipeGesture,hazardsAround} from './game-core.mjs';
+import {Renderer} from './renderer.mjs';import {landingDetails} from './geometry.mjs';import {Soundscape} from './audio.mjs';
+const canvas=document.querySelector('canvas'),game=new Game(),renderer=new Renderer(canvas),gesture=new SwipeGesture(),sound=new Soundscape();sound.enabled=true;
+let last=0,pointer=null,start=0,music=false,musicStep=0;
+function scene(n=102,age=0,kind=null){game.reset();if(kind){let seed=0;while(landingDetails(n-2,new TowerLayout(seed)).remnant!==kind)seed++;game.layout=new TowerLayout(seed);}
+ game.position=n;game.segment=game.highest=Math.floor(n);game.idleAge=age;game.directCamera=true;renderer.reset();renderer.camera=n;}
+for(const name of ['Halls','Gallery','Roots','Ice','Clouds','Stars','Void','Eye','Bell','Moth','Mimic','Visitor','Dream','Wait naturally','Sit','Sleep','Grand 1000','Scarf','Lantern','Skeleton','New run','Next trap','Pause','Cellar music','Gallery music','Heights music','Mute','Clean view']){
+ const button=document.createElement('button');button.textContent=name;button.onclick=()=>{
+  const stages={Halls:6,Gallery:145,Roots:259,Ice:542,Clouds:1042,Stars:2042,Void:5042,Eye:231,Bell:269,Moth:38,Mimic:26,Visitor:502,Dream:5002};
+  if(name in stages){
+    scene(stages[name],name==='Visitor'?5:name==='Dream'?16:0);
+    game.layout=new TowerLayout(42);
+    if(name==='Eye'){game.position-=3;game.dragBy(3,14);game.endDrag();}
+    return;
+  }
+  if(name==='Clean view'){document.querySelector('nav').hidden=true;document.querySelector('output').hidden=true;return;}
+  if(name==='Wait naturally'){scene();return;}if(name==='Sit'){scene(102,3);return;}if(name==='Sleep'){scene(102,16);return;}
+  if(name==='Grand 1000'){scene(1002);return;}if(['Scarf','Lantern','Skeleton'].includes(name)){scene(102,0,name.toLowerCase());return;}
+  if(name==='New run'){scene(0);return;}if(name==='Next trap'){const h=game.hazards(0,80)[0];if(h){game.position=Math.max(0,h.n-4.5);game.segment=game.highest=Math.floor(game.position);game.directCamera=true;game.idleAge=0;}return;}
+  if(name==='Pause'){game.phase==='paused'?game.resume():game.pause();return;}
+  if(name==='Mute'){music=false;sound.setPaused(true);return;}
+  music=true;musicStep={'Cellar music':0,'Gallery music':160,'Heights music':320}[name];sound.setPaused(false);sound.unlock();sound.reset();
+ };document.querySelector('nav').append(button);
+}
+const command=input=>{if(input?.swipe)game.dragBy(input.delta,input.speed);else if(input)game.requestStep(input.direction);};
+canvas.onpointerdown=e=>{e.preventDefault();pointer=e.pointerId;start=e.timeStamp;canvas.setPointerCapture(pointer);const r=canvas.getBoundingClientRect();gesture.begin(e.clientX,e.clientY,r.width,r.left,e.timeStamp);};
+canvas.onpointermove=e=>{if(pointer===e.pointerId)command(gesture.update(e.clientX,e.clientY,e.timeStamp));};
+canvas.onpointerup=e=>{if(pointer!==e.pointerId)return;command(gesture.end(e.clientX,e.clientY,{tap:true,duration:e.timeStamp-start}));pointer=null;game.endDrag();};
+canvas.onpointercancel=()=>{pointer=null;gesture.cancel();game.endDrag();};
+window.addEventListener('keydown',e=>{if(e.key==='ArrowRight')game.requestStep(1);if(e.key==='ArrowLeft')game.requestStep(-1);});
+function frame(now){const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;game.tick(dt);for(const event of game.drainEvents())if(music)sound.event(event);renderer.draw(game,dt);if(music)sound.ambient(game.time,musicStep,game.benchRest.sleep);
+ const r=game.benchRest;document.querySelector('output').textContent=`Step ${game.position.toFixed(2)} · ${game.phase}\nSeat ${r.seat.toFixed(2)} · sleep ${r.sleep.toFixed(2)} · sky ${r.sky.toFixed(2)}\nSeed ${game.layout?.seed}\n${game.hazards(0,80).map(h=>h.n+': '+h.kind).join(' · ')}`;
+ requestAnimationFrame(frame);
+}scene();new ResizeObserver(()=>renderer.resize()).observe(canvas);requestAnimationFrame(frame);
+</script></html>

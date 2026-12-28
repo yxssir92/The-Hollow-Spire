@@ -1,0 +1,7 @@
+public/
+__pycache__/
+.DS_Store
+preview*.png
+preview*.jpg
+The-Hollow-Spire-web.zip
+RELEASE.md

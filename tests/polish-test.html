@@ -1,0 +1,24 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>The Hollow Spire · Polish check</title><link rel="stylesheet" href="style.css"><style>nav{position:absolute;bottom:20px;left:12px;right:12px;display:flex;gap:4px;flex-wrap:wrap}nav button{font-size:10px;background:#10100f;border:1px solid #e5e3da;padding:5px 8px}output{position:absolute;top:110px;left:20px;font-size:11px}</style><main class="game"><canvas id="world"></canvas><button id="pause" disabled hidden></button><output id="state"></output><nav id="controls"></nav></main><script type="module">
+import {Game,seeded,trapSpeed,RETRACT_PERIOD} from './game-core.mjs';
+import {Renderer} from './renderer.mjs';
+const game=new Game({seed:null}),renderer=new Renderer(document.querySelector('canvas'));let last=0,animate=false;
+const status=document.getElementById('state');
+function setScene(kind){
+ game.reset(kind==='Record'?99:200);renderer.reset();animate=false;
+ const position={Spears:10,Dust:36,Eyes:20,Ivy:31,Broken:63,Arch:111,Record:99,Milestone:99,Wind:5,Mural:70,Sconce:152,Sealed:263}[kind];
+ game.position=game.segment=game.highest=position;
+ game.time=10;
+ if(kind==='Spears')game.time=(3.8-seeded(12)*3.8+.7)/trapSpeed(12);
+ if(kind==='Dust')game.time=(RETRACT_PERIOD-seeded(38)*RETRACT_PERIOD+4.2)/trapSpeed(38);
+ if(kind==='Eyes')game.ghosts.set(24,{state:'warning',still:0,since:game.time-.2});
+ if(kind==='Record'||kind==='Milestone'){game.reach(100);game.position=game.segment=100;game.ghosts.set(96,{state:'cleared',clearedAt:0});}
+ if(kind==='Wind'){animate=true;game.dragging=true;game.dragSpeed=24;game.dragMovingUntil=Infinity;game.dragPose={from:5,to:6,elapsed:.11,duration:.22};}
+ game.phase='paused';renderer.camera=game.position;status.textContent=kind;
+}
+for(const name of ['Spears','Dust','Eyes','Ivy','Broken','Arch','Record','Milestone','Wind','Mural','Sconce','Sealed','Release','Animate']){
+ const button=document.createElement('button');button.textContent=name;
+ button.onclick=()=>{if(name==='Animate'){animate=!animate;return;}if(name==='Release'){game.endDrag();animate=true;status.textContent='Cloth settling · feet stopped';return;}setScene(name);};document.getElementById('controls').append(button);
+}
+function frame(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(animate)game.time+=dt;renderer.draw(game,dt);requestAnimationFrame(frame);}
+setScene('Spears');new ResizeObserver(()=>renderer.resize()).observe(document.querySelector('canvas'));requestAnimationFrame(frame);
+</script></html>
