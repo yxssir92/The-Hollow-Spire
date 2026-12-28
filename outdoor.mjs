@@ -116,11 +116,14 @@ export class Outdoor {
         if(c>.65){out.fillStyle=PAPER;out.fillRect(side<0?45:52,ground-28,2,4);}
       }
       out.restore();
-      const darkness=Math.max(0,Math.min(1,(age-.92)/.63));this.veil(darkness,W,H);
     }
-    if(arrival.phase==='outside'){
-      const x=9,y=Math.round(12+this.safeTop);out.fillStyle=PAPER;out.fillRect(x,y,10,14);out.fillStyle=INK;out.fillRect(x+1,y+1,8,12);
-      out.fillStyle=PAPER;out.fillRect(x+3,y+3,1,7);out.fillRect(x+6,y+3,1,7);
+    if(arrival.phase==='outside'||arrival.phase==='gate'){
+      const x=9,y=Math.round(12+this.safeTop);
+      out.fillStyle=PAPER;out.fillRect(x,y,10,14);out.fillStyle=INK;out.fillRect(x+1,y+1,8,7);out.fillRect(x+1,y+9,8,4);
+      out.fillStyle=PAPER;out.fillRect(x+3,y+1,1,5);out.fillRect(x+6,y+1,1,5);out.fillRect(x+3,y+10,4,1);
+    }
+    if(gate){
+      const darkness=Math.max(0,Math.min(1,(age-.92)/.63));this.veil(darkness,W,H);
     }
   }
   dither(g,W,H){

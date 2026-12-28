@@ -5,7 +5,7 @@ import {masonryZone,regionMix,towerZone} from '../geometry.mjs';
 import {Soundscape} from '../audio.mjs';
 function approach(kind){
   const game=new Game({seed:42});game.reset();
-  const {n}=hazardsAround(220,0,60,game.layout).find(h=>h.kind===kind);
+  const {n}=hazardsAround(120,0,80,game.layout).find(h=>h.kind===kind);
   game.position=game.segment=game.highest=n-6;
   game.tick(.01);return game;
 }

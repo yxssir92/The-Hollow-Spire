@@ -64,12 +64,11 @@ export class TowerLayout {
     const families=['spear','ghost','retract','crumble'];
     for(let i=families.length-1;i>0;i--){const j=Math.floor(this.random(i,41)*(i+1));[families[i],families[j]]=[families[j],families[i]];}
     const first=families.findIndex(k=>k==='spear'||k==='crumble');[families[0],families[first]]=[families[first],families[0]];
-    families.push('watcher');
-    this.introductions=[12,44,74,124,164].map((base,i)=>({n:base+Math.floor(this.random(i,42)*10),kind:families[i]}));
+    families.push('watcher','sleeper','bell');
+    this.introductions=[12,32,54,76,118,144,174].map((base,i)=>({n:base+Math.floor(this.random(i,42)*6),kind:families[i]}));
   }
   isIntroduction(n){
-    if(n<220)return this.introductions.some(h=>h.n===n);
-    return (n<240||(n>=260&&n<280))&&!!this.hazardAt(n);
+    return n<200&&this.introductions.some(h=>h.n===n);
   }
   random(cell,salt=0){
     let x=(this.seed^Math.imul(cell+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b))>>>0;
@@ -77,13 +76,10 @@ export class TowerLayout {
   }
   hazardAt(n){
     if(!Number.isInteger(n)||n<10)return null;
-    if(n<220)return this.introductions.find(h=>h.n===n)?.kind??null;
+    if(n<200)return this.introductions.find(h=>h.n===n)?.kind??null;
     const cell=Math.floor(n/20),candidate=cell*20+10+Math.floor(this.random(cell)*6);
     if(n!==candidate)return null;
-    if(cell===11)return 'sleeper';
-    if(cell===13)return 'bell';
-    const pool=cell>13?LATE_KINDS:KINDS;
-    const kind=pool[Math.floor(this.random(cell,1)*pool.length)];
+    const kind=LATE_KINDS[Math.floor(this.random(cell,1)*LATE_KINDS.length)];
     return safeRestHazard(n,kind);
   }
 }
@@ -210,7 +206,7 @@ export class Game {
     this.motion=null;this.queued=0;this.dragging=false;this.directCamera=false;this.dragPose=null;this.dragMovingUntil=0;this.ghosts=new Map();this.crumbling=new Map();
     this.encounter=null;this.events=[];this.announced=new Set();this.death=null;this.deathAge=0;
     this.reliefUntil=0;this.passedSpears=new Set();this.dragSpeed=0;this.gaitDistance=0;
-    this.bestScore=Number.isFinite(best)?Math.max(0,best):0;this.recordAt=null;this.milestoneAt=null;this.milestone=0;
+    this.bestScore=Number.isFinite(best)?Math.max(0,best):0;this.recordAt=null;this.milestoneAt=null;this.milestone=0;this.daily=null;
     this.practice=null;this.minPosition=0;this.maxPosition=Infinity;this.idleAge=0;
   }
   startPractice(kind){

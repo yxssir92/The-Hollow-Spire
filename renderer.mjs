@@ -9,9 +9,9 @@ const DIGITS = ['111101101101111','010110010010111','111001111100111','111001111
 // Small bitmap type keeps the engraving identical across browser fonts.
 const STONE={'·':'000000010000000',':':'000010000010000','/':'001001010100100','\\':'100100010001001','#':'101111101111101','░':'100000001000100','▒':'101000101000101','▓':'101010101010101'};
 const MARKS=Object.keys(STONE);
-const LETTERS={D:'110101101101110',F:'111100110100100',G:'111100101101111',H:'101101111101101',L:'100100100100111',M:'101111111101101',O:'111101101101111',U:'101101101101111',Y:'101101010010010',V:'101101101101010',Z:'111001010100111',N:'101111111111101',E:'111100110100111',W:'101101111111101',B:'110101110101110',S:'111100111001111',T:'111010010010010',P:'110101110100100',R:'110101110101101',A:'010101111101101',C:'111100100100111',I:'111010010010111',' ':'000000000000000'};
+const LETTERS={A:'010101111101101',B:'110101110101110',C:'111100100100111',D:'110101101101110',E:'111100110100111',F:'111100110100100',G:'111100101101111',H:'101101111101101',I:'111010010010111',J:'001001001101111',K:'101101110101101',L:'100100100100111',M:'101111111101101',N:'101111111111101',O:'111101101101111',P:'110101110100100',Q:'111101101111001',R:'110101110101101',S:'111100111001111',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',Y:'101101010010010',Z:'111001010100111','-':'000000111000000','.':'000000000000010','!':'010010010000010',' ':'000000000000000'};
 export function pixelText(g,text,x,y,color){
-  g.fillStyle=color;for(const c of text){const glyph=STONE[c]||LETTERS[c]||DIGITS[Number(c)];if(glyph)for(let r=0;r<5;r++)for(let col=0;col<3;col++)if(glyph[r*3+col]==='1')g.fillRect(x+col,y+r,1,1);x+=4;}
+  g.fillStyle=color;for(const raw of String(text)){const c=STONE[raw]?raw:raw.toUpperCase();const glyph=STONE[c]||LETTERS[c]||DIGITS[Number(c)];if(glyph)for(let r=0;r<5;r++)for(let col=0;col<3;col++)if(glyph[r*3+col]==='1')g.fillRect(x+col,y+r,1,1);x+=4;}
 }
 function poly(g,points,fill,stroke=null){g.beginPath();points.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}}
 function pixelPoly(g,points,color){
@@ -48,7 +48,8 @@ export class Renderer {
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
-  reset(){this.echo=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.skyAmount=0;}
+  reset(){this.echo=null;this.region=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.skyAmount=0;}
+  showRegion(name,time){this.region=name?{name:name.toUpperCase(),at:time}:null;}
   point(n,radius=WALK_RADIUS){
     return projectStep(n,this.camera,this.H,radius);
   }
@@ -162,6 +163,10 @@ export class Renderer {
           poly(g,[[x0+2,ya-22],[x0+6,ya-17],[x0+4,ya-10],[x0+8,ya-4],[x0+3,ya-7],[x0+1,ya-16]],'#090909');
           pixelLine(g,{x:x0+6,y:ya-16},{x:x0+7,y:ya-12},'#bcbcbc');
         }
+        if(b>=Math.PI/2-.06){
+          pixelLine(g,{x:x1-1,y:yb-23},{x:x1-1,y:yb},'#777');
+          pixelLine(g,{x:x1,y:yb-23},{x:x1,y:yb},'#080808');
+        }
       }
     }
   }
@@ -211,14 +216,21 @@ export class Renderer {
       pixelLine(g,b,{x:b.x,y:b.y+2},'#777');
     }
     if(tile||hazardAt(n,this.game.layout)==='crumble'){
-      g.strokeStyle='#080808';g.beginPath();g.moveTo(a.x+2,a.y);g.lineTo(d.x-6,d.y-1);g.lineTo(d.x-3,d.y+1);g.stroke();
+      const mid={x:(a.x+d.x)*.5-1,y:(a.y+d.y)*.5+shift},end={x:d.x-3,y:d.y+1+shift};
+      const start={x:a.x+2,y:a.y+shift},lip={x:(d.x+c.x)*.5,y:(d.y+c.y)*.5+shift};
+      pixelLine(g,{x:start.x,y:start.y-1},{x:mid.x,y:mid.y-1},'#eee');
+      pixelLine(g,{x:mid.x,y:mid.y-1},{x:end.x,y:end.y-1},'#eee');
+      pixelLine(g,start,mid,'#050505');pixelLine(g,mid,end,'#050505');
+      pixelLine(g,{x:mid.x,y:mid.y+1},{x:lip.x,y:lip.y+2},'#050505');
+      pixelLine(g,{x:mid.x+1,y:mid.y+1},{x:lip.x+1,y:lip.y+1},'#ddd');
+      if(tile&&age>.35){g.fillStyle='#fff';g.fillRect(Math.round(lip.x)-1,Math.round(lip.y)+3,1,2);}
     }
     if(group){
       // Square inlaid seams identify the entire group while it is extended.
       const mid=treadGeometry(n,this.camera,this.H,Math.min(extension,.45),this.game.layout);
       pixelLine(g,mid.top[2],mid.top[3],'#333');
       if(state.warning){
-        for(const p of [c,d]){g.fillStyle='#090909';g.fillRect(Math.round(p.x)-1,Math.round(p.y)-2,3,3);g.fillStyle='#eee';g.fillRect(Math.round(p.x),Math.round(p.y)-2,1,1);}
+        for(const p of [c,d]){g.fillStyle='#060606';g.fillRect(Math.round(p.x)-2,Math.round(p.y)-3,5,5);g.fillStyle='#fff';g.fillRect(Math.round(p.x)-1,Math.round(p.y)-2,2,2);}
       }
       if((state.warning||state.moving)&&!this.reduced.matches){
         // Stone dust begins during the warning, before any tread withdraws.
@@ -338,9 +350,14 @@ export class Renderer {
   }
   spear(n,state){
     const g=this.g,p=this.point(n,MOUNT_RADIUS),x=Math.round(p.x),y=Math.round(p.y);
-    // Four visible sockets identify the wall mechanism without a separate marker.
-    poly(g,[[x-4,y-52],[x+4,y-52],[x+4,y-3],[x-4,y-3]],state.warning?'#bdbdbd':'#898989','#111');
-    for(const h of SPEAR_HEIGHTS){g.fillStyle=state.warning?'#ddd':'#aaa';g.fillRect(x-3,y-h-3,6,6);g.fillStyle='#090909';g.fillRect(x-2,y-h-2,4,4);}
+    // Four visible sockets identify the wall mechanism with a dark recess for 1-bit contrast.
+    poly(g,[[x-6,y-54],[x+6,y-54],[x+6,y-1],[x-6,y-1]],'#060606');
+    poly(g,[[x-4,y-52],[x+4,y-52],[x+4,y-3],[x-4,y-3]],state.warning?'#dedede':'#969696','#080808');
+    for(const h of SPEAR_HEIGHTS){
+      g.fillStyle=state.warning?'#fff':'#bbb';g.fillRect(x-3,y-h-3,6,6);
+      g.fillStyle='#060606';g.fillRect(x-2,y-h-2,4,4);
+      if(state.warning){g.fillStyle='#fff';g.fillRect(x-1,y-h-1,2,2);}
+    }
     if(state.extension<.015&&!state.warning)return;
     const tremble=state.warning&&!this.reduced.matches?(Math.floor(this.game.time*16)%3)-1:0;
     for(const {root,tip} of spearGeometry(n,state.warning?.06:state.extension,this.camera,this.H)){
@@ -664,10 +681,28 @@ export class Renderer {
       // One small bell below the banner; no permanent new HUD element.
       pixelPoly(g,[[W-13,y+24],[W-11,y+22],[W-9,y+24],[W-9,y+27],[W-8,y+28],[W-14,y+28],[W-13,y+27]],LIGHT);
       g.fillStyle=LIGHT;g.fillRect(W-12,y+30,2,1);
+    }else if(this.game.daily){
+      g.fillStyle=DARK;g.fillRect(W-28,y+22,24,9);
+      g.fillStyle=LIGHT;g.fillRect(W-28,y+22,24,1);g.fillRect(W-28,y+30,24,1);
+      pixelText(g,'DAILY',W-26,y+24,LIGHT);
     }
-    const px=9,py=Math.round(this.safeTop+12);
-    g.fillStyle=LIGHT;g.fillRect(px,py,10,14);g.fillStyle=DARK;g.fillRect(px+1,py+1,8,7);g.fillRect(px+1,py+9,8,4);
-    g.fillStyle=LIGHT;g.fillRect(px+3,py+1,1,5);g.fillRect(px+6,py+1,1,5);g.fillRect(px+3,py+10,4,1);
+    if(this.region&&!this.game.practice){
+      const age=this.game.time-this.region.at;
+      if(age>=0&&age<3.4){
+        const alpha=this.reduced.matches?1:Math.min(1,age/.45,(3.4-age)/.55);
+        if(alpha>.25){
+          const text=this.region.name,tw=text.length*4-1,bx=Math.round((W-tw)/2),by=Math.round(this.safeTop+46);
+          g.fillStyle=DARK;g.fillRect(bx-10,by-5,tw+20,15);
+          g.fillStyle=LIGHT;g.fillRect(bx-8,by-4,tw+16,1);g.fillRect(bx-8,by+8,tw+16,1);
+          pixelText(g,text,bx,by,LIGHT);
+        }
+      }
+    }
+    if(!['dead','complete'].includes(this.game.phase)){
+      const px=9,py=Math.round(this.safeTop+12);
+      g.fillStyle=LIGHT;g.fillRect(px,py,10,14);g.fillStyle=DARK;g.fillRect(px+1,py+1,8,7);g.fillRect(px+1,py+9,8,4);
+      g.fillStyle=LIGHT;g.fillRect(px+3,py+1,1,5);g.fillRect(px+6,py+1,1,5);g.fillRect(px+3,py+10,4,1);
+    }
   }
   draw(game,dt=0){
     this.game=game;this.skyAmount=this.skyFade.update(game.time,game.benchRest.sky,this.reduced.matches);
@@ -700,17 +735,42 @@ export class Renderer {
   }
 }
 
-export function scoreCard(world,score,label){
+export function scoreCard(world,score,info=''){
+  const opts=typeof info==='string'?{label:info}:(info||{});
   const card=document.createElement('canvas');card.width=480;card.height=720;
   const g=card.getContext('2d');g.imageSmoothingEnabled=false;
   g.fillStyle=DARK;g.fillRect(0,0,480,720);
-  const h=Math.min(490,world.height*2);
-  g.drawImage(world,0,0,world.width,world.height,0,78,480,h);
-  g.save();g.translate(260,450);g.scale(3,3);drawBoy(g,{x:0,y:0,time:0,reduced:true},LIGHT,DARK);g.restore();
-  g.fillStyle=DARK;g.fillRect(0,0,480,78);g.fillRect(0,568,480,152);
-  g.save();g.scale(3,3);pixelText(g,'THE HOLLOW SPIRE',50,12,LIGHT);g.restore();
-  g.save();g.scale(4,4);pixelText(g,String(score)+' STEPS',12,148,LIGHT);g.restore();
-  g.fillStyle=LIGHT;g.font='16px monospace';g.fillText(label,48,654);
-  g.strokeStyle=LIGHT;g.strokeRect(16,16,448,688);
+  // Double monochrome frame with ASCII corner flourishes.
+  g.strokeStyle=LIGHT;g.lineWidth=2;g.strokeRect(14,14,452,692);
+  g.lineWidth=1;g.strokeRect(22,22,436,676);
+  const centered=(text,y,scale,color=LIGHT)=>{
+    const clean=String(text||'').trim();if(!clean)return;
+    const width=(clean.length*4-1)*scale;
+    g.save();g.translate(Math.round((480-width)/2),y);g.scale(scale,scale);pixelText(g,clean,0,0,color);g.restore();
+  };
+  centered('THE HOLLOW SPIRE',40,3);
+  g.fillStyle=LIGHT;g.fillRect(54,68,372,2);g.fillRect(236,64,8,10);
+  // Crop the live tower below the top HUD so pause icon and top ribbon never leak in.
+  const vx=38,vy=88,vw=404,vh=368;
+  g.fillStyle='#080808';g.fillRect(vx,vy,vw,vh);
+  const topCrop=Math.min(Math.round(world.height*.18),Math.max(48,Math.round(world.height*.14)));
+  const srcH=Math.max(60,world.height-topCrop);
+  const scale=2;
+  const drawW=Math.min(vw,world.width*scale),drawH=Math.min(vh,srcH*scale);
+  const srcCropW=Math.round(drawW/scale),srcCropH=Math.round(drawH/scale);
+  const sx=Math.max(0,Math.round((world.width-srcCropW)/2));
+  const sy=Math.max(topCrop,Math.min(world.height-srcCropH,Math.round(topCrop+(srcH-srcCropH)*.55)));
+  g.drawImage(world,sx,sy,srcCropW,srcCropH,vx+Math.round((vw-drawW)/2),vy+Math.round((vh-drawH)/2),drawW,drawH);
+  g.strokeStyle=LIGHT;g.lineWidth=2;g.strokeRect(vx,vy,vw,vh);
+  // Small standing traveller silhouette anchored on the right of the card footer.
+  g.save();g.translate(402,590);g.scale(2,2);drawBoy(g,{x:0,y:0,time:0,reduced:true},LIGHT,DARK);g.restore();
+  const stepText=`${score} ${score===1?'STEP':'STEPS'}`;
+  const stepScale=stepText.length>11?3:4;
+  centered(stepText,482,stepScale);
+  if(opts.region)centered(opts.region,524,2);
+  if(opts.cause)centered(opts.cause,556,2);
+  g.fillStyle=LIGHT;g.fillRect(54,598,372,1);
+  centered(opts.label||'A SMALL LIGHT · AN ENDLESS NIGHT',622,2);
+  centered('--- /\\ ---',658,2);
   return card;
 }
