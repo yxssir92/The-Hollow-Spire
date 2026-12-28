@@ -30,6 +30,18 @@ python3 -m http.server 8080 --bind 0.0.0.0 --directory public
 
 Then open `http://localhost:8080` in your browser (or `http://<your-local-ip>:8080` on a phone over the same Wi-Fi).
 
+## iOS App (Xcode)
+
+The `ios/` directory contains a native Swift `WKWebView` wrapper (`TheHollowSpire.xcodeproj`) with full-screen portrait framing, offline local asset loading via a custom URL scheme, native Taptic Engine haptics, and native score-card sharing.
+
+To refresh the bundled web assets and 1024×1024 app icon after editing the game:
+
+```sh
+python3 ios/sync-web.py
+```
+
+Then open `ios/TheHollowSpire.xcodeproj` in Xcode, select your team under **Signing & Capabilities**, connect an iPhone, and press **Run**.
+
 ## Tests
 
 Requires Node.js (no external dependencies):
@@ -49,4 +61,5 @@ node --test tests/*.test.mjs
 - `audio.mjs` — Web Audio synthesizer, ambient wind, chiptune loop, and sound effects
 - `game.js` — Browser integration, pointer/keyboard controls, menus, and score-card export
 - `build-public.py` — Static export and cache-busting asset bundler
+- `ios/` — Native iOS Xcode project (`WKWebView`, Taptic Engine haptics, asset sync script)
 - `tests/` — Automated unit tests and visual test pages

@@ -45,6 +45,8 @@ function wake(paint=false){
 const OUTDOOR_LABEL='A hooded traveller with a torch approaches a moonlit tower. Tap to enter.';
 const INDOOR_LABEL='Inside The Hollow Spire. Drag or tap right to climb, left to retreat. Release to stop.';
 const SAVE_KEY='hollow-autosave-v1';
+const nativeBridge=()=>window.webkit?.messageHandlers||null;
+function haptic(kind){try{nativeBridge()?.haptics?.postMessage(kind);}catch{}}
 function dailyBestKey(day){return `hollow-daily-best-${day}`;}
 function getDailyBest(day){try{const v=Number(localStorage.getItem(dailyBestKey(day)));return Number.isSafeInteger(v)&&v>=0?v:0;}catch{return 0;}}
 function setDailyBest(day,val){try{localStorage.setItem(dailyBestKey(day),String(val));}catch{}}
@@ -156,10 +158,10 @@ function pause(){
   if((arrival.phase==='title'&&!game.practice)||['dead','dying','complete'].includes(game.phase))return;
   if(!paused){
     paused=true;if(inside())game.pause();else arrival.pause();endDragging();sound.setPaused(true);
-    saveActiveRun();updatePausePanel();stopLoop();
+    saveActiveRun();updatePausePanel();stopLoop();haptic('selection');
     $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateSound();
   }else{
-    paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');
+    paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();haptic('selection');$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');
     wake(true);
   }
 }
@@ -212,6 +214,13 @@ $('share-score').addEventListener('click',async e=>{
     const details=deathDetails(game.death),zone=towerZone(game.highest);
     const label=daily?`DAILY ${daily.day} UTC`:`BEST ${best} · THE HOLLOW SPIRE`;
     const card=scoreCard(canvas,game.highest,{label,cause:details.title,region:zone.name});
+    const shareBridge=nativeBridge()?.shareCard;
+    if(shareBridge){
+      const dataUrl=card.toDataURL('image/png');
+      $('card-preview').src=dataUrl;$('card-preview').hidden=false;
+      shareBridge.postMessage({dataUrl,title:'The Hollow Spire'});
+      return;
+    }
     const blob=await new Promise(resolve=>card.toBlob(resolve,'image/png'));
     if(!blob)throw new Error('Image unavailable');
     if(cardURL)URL.revokeObjectURL(cardURL);cardURL=URL.createObjectURL(blob);
@@ -311,8 +320,9 @@ function frame(now){
       arrival.tick(dt);
       for(const event of arrival.drainEvents()){
         sound.event(event);
+        if(event.type==='field-step')haptic('light');
         if(event.type==='gate-enter'){$('hint').textContent='';endDragging();}
-        if(event.type==='gate-close')outdoor.shake(2.2,.24);
+        if(event.type==='gate-close'){outdoor.shake(2.2,.24);haptic('heavy');}
         if(event.type==='entered')startRun(true);
       }
     }
@@ -321,26 +331,30 @@ function frame(now){
     if(!paused&&!finished)game.tick(dt);
     for(const event of game.drainEvents()){
       sound.event(event.type==='step'?{...event,environment:footstepEnvironment(event.n,game.layout)}:event);
+      if(event.type==='step')haptic('light');
       if(event.type==='notice'){
         const first=event.introduction?'First encounter. ':'';
         message(first+{sleeper:'Slow down. Pause to close the eye.',bell:'Stop before the bell. Wait for three tolls.',spear:'Four spear sockets. Wait for them to retract.',ghost:'Eyes in the window. Stand still until they fade.',retract:'No carpet: these steps slide. Watch the torn edges.',crumble:'This cracked step will not hold for long.',watcher:'A mask in the window. Stand still.'}[event.kind],event.introduction?5:3.2);
       }
       if(event.type==='toll'){
         renderer.shake(event.count===3?2.1:event.count===2?1.4:1,event.count===3?.24:.15);
+        haptic(event.count===3?'heavy':'medium');
         message(['','I  ·  ·    Stop before the bell','I  I  ·    Stand still','I  I  I    Hold still'][event.count],1.3);
       }
-      if(event.type==='death')renderer.shake(event.kind==='spear'||event.kind==='bell'?2.4:1.8,.24);
-      if((event.type==='spear-out'||event.type==='stone-in')&&event.distance<3.5)renderer.shake(1,.12);
-      if(event.type==='warning'&&event.kind==='sleeper')message('The eye is opening. Stop!',1);
-      if(event.type==='clear')message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);
+      if(event.type==='death'){renderer.shake(event.kind==='spear'||event.kind==='bell'?2.4:1.8,.24);haptic('error');}
+      if((event.type==='spear-out'||event.type==='stone-in')&&event.distance<3.5){renderer.shake(1,.12);haptic('light');}
+      if(event.type==='warning'&&event.kind==='sleeper'){haptic('warning');message('The eye is opening. Stop!',1);}
+      if(event.type==='clear'){haptic('success');message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);}
       if(event.type==='visitor')message('Someone watches from beyond the window…',3.4);
-      if(event.type==='milestone')message(`${event.n} steps into the dark.`,2.5);
+      if(event.type==='milestone'){haptic('success');message(`${event.n} steps into the dark.`,2.5);}
+      if(event.type==='record')haptic('success');
       if(event.type==='rest'){
+        haptic('success');
         const zone=towerZone(event.n);
         if(zone.start===event.n)renderer.showRegion(zone.name,game.time);
         message((zone.start===event.n?zone.name:'A quiet landing')+' · Rest on the bench a while and watch the sky.',6);
       }
-      if(event.type==='warning'&&event.kind==='crumble'){renderer.shake(1.2,.14);message('The step is breaking. Move or retreat!',1);}
+      if(event.type==='warning'&&event.kind==='crumble'){renderer.shake(1.2,.14);haptic('warning');message('The step is breaking. Move or retreat!',1);}
     }
     if(game.phase==='playing'){
       if(game.warningGhost){$('hint').textContent='Stand still …';hintUntil=game.time+.1;}
@@ -359,4 +373,4 @@ function frame(now){
   else pacer.reset();
 }
 sound.unlock();updateSound();updateSettings();updateContinueButton();wake(true);
-if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&(location.protocol==='https:'||location.protocol==='http:'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

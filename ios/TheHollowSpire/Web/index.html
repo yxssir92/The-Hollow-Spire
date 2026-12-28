@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#10100f">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hollow Spire">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>The Hollow Spire · A small light, an endless night</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="hood.png?v=03ddb0913863">
+  <link rel="apple-touch-icon" href="hood.png?v=03ddb0913863">
+  <link rel="stylesheet" href="style.css?v=03ddb0913863">
+</head>
+<body>
+  <main class="game" aria-label="The Hollow Spire, a moonlit journey and endless ascent">
+    <canvas id="world" aria-label="A hooded traveller with a belted coat and a torch approaches a tower across a moonlit meadow. Tap the title screen to walk automatically to the gate. Inside: right to climb, left to retreat. Release a drag to stop. Bare steps between torn carpet edges retract into the wall. Safe landings offer a bench: wait to sit and sleep, move to wake up. Each new run has different traps."></canvas>
+    <button id="pause" aria-label="Pause game" disabled hidden><span class="sr-only">Pause</span></button>
+    <div class="sr-only" role="status" id="score">The moonlit meadow.</div>
+    <div id="hint" class="hint" aria-live="polite"></div>
+    <section id="intro" class="intro" aria-label="Start game">
+      <h1 class="title"><span class="sr-only">The Hollow Spire</span><canvas id="logo" width="146" height="70" aria-hidden="true"></canvas></h1>
+      <div class="invitation"><button id="continue-run" hidden>Continue</button><button id="start">Tap anywhere to enter</button><button id="daily">Daily tower</button><button id="listen" aria-pressed="false">Sound off</button><small>Inside: right to climb · left to retreat</small></div>
+    </section>
+    <section id="menu" class="modal" hidden aria-label="Paused">
+      <div class="panel"><h2>Catch your breath.</h2><p id="pause-score"></p><button id="resume">Continue</button>
+        <details class="settings"><summary>Controls &amp; audio</summary>
+          <fieldset class="sensitivity"><legend>Swipe sensitivity</legend>
+            <label><input type="radio" name="sensitivity" value="gentle"><span>Gentle</span></label>
+            <label><input type="radio" name="sensitivity" value="normal" checked><span>Normal</span></label>
+            <label><input type="radio" name="sensitivity" value="fast"><span>Fast</span></label>
+          </fieldset>
+          <label class="volume" for="music-volume"><span>Music <output id="music-level" for="music-volume">100%</output></span><input id="music-volume" type="range" min="0" max="100" step="5" value="100"></label>
+          <label class="volume" for="effects-volume"><span>Effects <output id="effects-level" for="effects-volume">100%</output></span><input id="effects-volume" type="range" min="0" max="100" step="5" value="100"></label>
+          <small class="settings-note">Effects include footsteps, traps and wind.</small>
+        </details>
+        <button id="sound">Sound off</button><button id="practice-open">Practice</button><button id="new">New run</button>
+      </div>
+    </section>
+    <section id="practice-picker" class="modal" hidden aria-label="Practice lessons">
+      <div class="panel"><h2>A little courage.</h2><p>Try one obstacle at a time. Your paused run waits for you.</p>
+        <button data-lesson="spear">Spears</button><button data-lesson="ghost">Ghost</button><button data-lesson="retract">Moving stairs</button><button data-lesson="sleeper">The Sleeper</button><button data-lesson="bell">The Bell</button><button id="practice-back">Back</button>
+        <small>Practice does not affect your best.</small>
+      </div>
+    </section>
+    <section id="ending" class="modal" hidden aria-label="Run ended">
+      <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="reflection"></p><p id="advice"></p><button id="restart">Try again</button><button id="share-score">Share score</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><small id="ending-note">One tap. Another ascent.</small></div>
+    </section>
+  </main>
+  <script type="module" src="game.js?v=03ddb0913863"></script>
+</body>
+</html>

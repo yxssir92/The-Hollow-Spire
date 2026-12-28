@@ -1,0 +1,19 @@
+{
+  "name": "The Hollow Spire",
+  "short_name": "Hollow Spire",
+  "description": "A monochrome 1-bit endless spiral tower game.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#10100f",
+  "theme_color": "#10100f",
+  "icons": [
+    {
+      "src": "hood.png?v=03ddb0913863",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
