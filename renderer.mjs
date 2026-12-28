@@ -25,9 +25,28 @@ function pixelPoly(g,points,color){
 }
 function pixelLine(g,a,b,color){
   let x=Math.round(a.x),y=Math.round(a.y);const tx=Math.round(b.x),ty=Math.round(b.y);
-  const dx=Math.abs(tx-x),dy=-Math.abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1;let error=dx+dy;
   g.fillStyle=color;
-  while(true){g.fillRect(x,y,1,1);if(x===tx&&y===ty)break;const twice=2*error;if(twice>=dy){error+=dy;x+=sx;}if(twice<=dx){error+=dx;y+=sy;}}
+  if(y===ty){g.fillRect(Math.min(x,tx),y,Math.abs(tx-x)+1,1);return;}
+  if(x===tx){g.fillRect(x,Math.min(y,ty),1,Math.abs(ty-y)+1);return;}
+  const dx=Math.abs(tx-x),dy=-Math.abs(ty-y),sx=x<tx?1:-1,sy=y<ty?1:-1;let error=dx+dy;
+  let runStart=x,runEnd=x,runY=y;
+  while(true){
+    if(y===runY){if(x<runStart)runStart=x;if(x>runEnd)runEnd=x;}
+    else{g.fillRect(runStart,runY,runEnd-runStart+1,1);runStart=runEnd=x;runY=y;}
+    if(x===tx&&y===ty){g.fillRect(runStart,runY,runEnd-runStart+1,1);break;}
+    const twice=2*error;if(twice>=dy){error+=dy;x+=sx;}if(twice<=dx){error+=dx;y+=sy;}
+  }
+}
+function crescent(g,cx,cy,r,ox,oy,cutSq,color){
+  g.fillStyle=color;
+  for(let dy=-r;dy<=r;dy++){
+    let start=null;
+    for(let dx=-r;dx<=r+1;dx++){
+      const inside=dx<=r&&dx*dx+dy*dy<=r*r&&(dx-ox)**2+(dy-oy)**2>cutSq;
+      if(inside&&start===null)start=dx;
+      else if(!inside&&start!==null){g.fillRect(cx+start,cy+dy,dx-start,1);start=null;}
+    }
+  }
 }
 const INSCRIPTIONS=['FIND ME','FOLLOW','MY LIGHT','BEYOND','THE STARS','BRING ME','HOME'];
 const STARS=[[0,0],[13,-9],[25,0],[22,14],[12,20],[3,14],[0,0],[13,7],[25,0],[12,20]];
@@ -37,18 +56,32 @@ export class Renderer {
     this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});
     this.sky=document.createElement('canvas');this.skyG=this.sky.getContext('2d',{willReadFrequently:true});
     this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.skyFade=new SkyFade();this.skyAmount=0;
+    this.ghostMasks=new Map();this.skyCache=null;
     this.lightX=new Float32Array(W);this.resize();
   }
   resize(){
     const rect=this.canvas.getBoundingClientRect();this.H=Math.max(280,Math.round(rect.height/rect.width*W));
     this.canvas.width=this.scene.width=W;this.canvas.height=this.scene.height=this.H;this.sky.width=W;this.sky.height=this.H;
     this.ctx.imageSmoothingEnabled=this.g.imageSmoothingEnabled=false;
+    this.skyCache=null;
     this.lightY=new Float32Array(this.H);this.grain=new Uint8Array(W*this.H);
     for(let i=0;i<this.grain.length;i++)this.grain[i]=seeded(i+830)*255;
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
-  reset(){this.echo=null;this.region=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.skyAmount=0;}
+  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.skyFade.reset();this.skyAmount=0;}
+  ghostMask(level){
+    let pattern=this.ghostMasks.get(level);
+    if(!pattern){
+      const tile=document.createElement('canvas');tile.width=tile.height=8;
+      const c=tile.getContext('2d');c.fillStyle='#070707';
+      const cut=level/16;
+      for(let yy=0;yy<8;yy++)for(let xx=0;xx<8;xx++)if((BAYER[yy*8+xx]+.5)/64>cut)c.fillRect(xx,yy,1,1);
+      pattern=this.g.createPattern(tile,'repeat');
+      this.ghostMasks.set(level,pattern);
+    }
+    return pattern;
+  }
   showRegion(name,time){this.region=name?{name:name.toUpperCase(),at:time}:null;}
   point(n,radius=WALK_RADIUS){
     return projectStep(n,this.camera,this.H,radius);
@@ -112,9 +145,9 @@ export class Renderer {
     }
     return true;
   }
-  wall(){
+  wall(minY=-40,maxY=this.H+40){
     const g=this.g,base=this.H*.665+pathElevation(this.camera)*RISE;
-    const bottom=Math.ceil((base+40)/23),top=Math.floor((base-this.H-40)/23);
+    const bottom=Math.ceil((base-minY+26)/23),top=Math.floor((base-maxY-12)/23);
     const rotation=pathAngle(this.camera);
     const colBase=Math.floor(-rotation/.28);
     for(let row=top;row<=bottom;row++){
@@ -257,12 +290,20 @@ export class Renderer {
     pixelPoly(g,[[x,y+7],[x+7,y+7],[x+12,y+3],[x+21,y+3],[x+27,y],[x+39,y],[x+47,y+4],[x+width-10,y+4],[x+width,y+10],[x+width-4,y+13],[x,y+13]],shade);
   }
   sleepSky(){
-    const g=this.skyG,t=this.game.time;
-    if(this.skyAmount<=0)return this.weather(g)?g.getImageData(0,0,W,this.H).data:null;
+    const g=this.skyG,t=this.game.time,sleepMode=this.skyAmount>0;
+    const step=this.game.position;
+    if(!sleepMode&&!regionMix(step,'ice')&&!regionMix(step,'clouds')&&!regionMix(step,'stars')){this.skyCache=null;return null;}
+    const cache=this.skyCache;
+    if(cache&&cache.sleepMode===sleepMode&&Math.abs(t-cache.time)<.05&&Math.abs(step-cache.step)<.35&&cache.highest===this.game.highest)return cache.data;
+    if(!sleepMode){
+      const active=this.weather(g);
+      const data=active?g.getImageData(0,0,W,this.H).data:null;
+      this.skyCache={sleepMode,time:t,step,highest:this.game.highest,data};
+      return data;
+    }
     g.fillStyle='#101010';g.fillRect(0,0,W,this.H);
     const mx=196,my=Math.round(this.H*.24),radius=21;
-    g.fillStyle='#bcbcbc';
-    for(let y=-radius;y<=radius;y++)for(let x=-radius;x<=radius;x++)if(x*x+y*y<radius*radius&&(x-9)**2+(y+2)**2>radius*radius*.85)g.fillRect(mx+x,my+y,1,1);
+    crescent(g,mx,my,radius,9,-2,radius*radius*.85,'#bcbcbc');
     for(let i=0;i<24;i++){g.fillStyle=i%3?'#555':'#aaa';g.fillRect(Math.floor(seeded(i+301)*W),Math.floor(seeded(i+601)*this.H*.7),1,1);}
     for(const c of skyClouds(t,W,this.reduced.matches))this.cloud(g,Math.round(c.x),Math.round(c.y*this.H),c.width,`rgb(${c.shade},${c.shade},${c.shade})`);
     const count=Math.min(STARS.length,2+Math.floor(Math.log10(Math.max(100,this.game.highest)/100)*3+.15));
@@ -272,7 +313,9 @@ export class Renderer {
       if(i)pixelLine(g,{x:x+STARS[i-1][0]*2,y:y+STARS[i-1][1]*2},a,'#999');
       g.fillStyle='#fff';g.fillRect(a.x-2,a.y,5,1);g.fillRect(a.x,a.y-2,1,5);
     }
-    return g.getImageData(0,0,W,this.H).data;
+    const data=g.getImageData(0,0,W,this.H).data;
+    this.skyCache={sleepMode,time:t,step,highest:this.game.highest,data};
+    return data;
   }
   restWindow(stop){
     const {anchor,opening,moon}=restLandingGeometry(stop,this.camera,this.H);if(!anchor.front)return;
@@ -281,12 +324,7 @@ export class Renderer {
     poly(g,opening,'#070707','#c5c5c5');
     g.save();g.beginPath();opening.forEach(([xx,yy],i)=>i?g.lineTo(xx,yy):g.moveTo(xx,yy));g.closePath();g.clip();
     // Keep one moon visible, including the sky's fade after waking.
-    if(this.skyAmount<=0){
-      g.fillStyle='#fff';
-      for(let yy=-moon.r;yy<=moon.r;yy++)for(let xx=-moon.r;xx<=moon.r;xx++){
-        if(xx*xx+yy*yy<=moon.r*moon.r&&(xx-3)**2+(yy+1)**2>36)g.fillRect(Math.round(moon.x)+xx,Math.round(moon.y)+yy,1,1);
-      }
-    }
+    if(this.skyAmount<=0)crescent(g,Math.round(moon.x),Math.round(moon.y),moon.r,3,-1,36,'#fff');
     for(const [dx,dy] of [[11,-13],[-9,11],[7,18]]){g.fillStyle='#ddd';g.fillRect(Math.round(moon.x)+dx,Math.round(moon.y)+dy,1,1);}
     const drift=this.reduced.matches?0:Math.floor(Math.sin(this.game.time*.18)*3);
     poly(g,[[moon.x-13+drift,moon.y+8],[moon.x-8+drift,moon.y+5],[moon.x-1+drift,moon.y+7],[moon.x+9+drift,moon.y+6],[moon.x+14+drift,moon.y+10],[moon.x-10+drift,moon.y+10]],'#292929');
@@ -427,10 +465,11 @@ export class Renderer {
     const color=Math.round(90+145*strength);
     poly(g,[[x-bodyWidth,sill-1],[x-bodyWidth,center+3],[x-bodyWidth+2,center-3],[x,center-6],[x+bodyWidth-1,center-3],[x+bodyWidth,center+5],[x+bodyWidth,sill-1],[x+2,sill-4],[x,sill-1],[x-3,sill-4]],`rgb(${color},${color},${color})`);
     if(kind==='watcher'){g.fillStyle='#070707';g.fillRect(Math.round(x)-1,Math.round(center)+7,2,5);}
-    // Stable holes reveal and dissolve the ghost without a randomly flickering texture.
-    g.fillStyle='#070707';
-    for(let yy=Math.floor(top);yy<sill;yy++)for(let xx=Math.floor(x-half);xx<x+half;xx++){
-      if((BAYER[(yy&7)*8+(xx&7)]+.5)/64>strength)g.fillRect(xx,yy,1,1);
+    // Stable Bayer pattern dissolves the ghost in a single fill instead of per-pixel rects.
+    const level=Math.max(0,Math.min(16,Math.round(strength*16)));
+    if(level<16){
+      g.fillStyle=this.ghostMask(level);
+      g.fillRect(Math.floor(x-half),Math.floor(top),Math.ceil(half*2)+1,Math.ceil(sill-top)+1);
     }
     g.restore();
   }
@@ -548,16 +587,17 @@ export class Renderer {
     if(this.reduced.matches||this.danger||game.practice||game.resting||game.death){this.echo=null;return;}
     const band=Math.floor(game.position/80),start=band*80+18;
     if(game.position<start||game.position>start+12){this.echo=null;return;}
-    if(!this.echo||this.echo.start!==start||t<this.echo.since)this.echo={start,since:t,frames:[]};
+    if(!this.echo||this.echo.start!==start||t<this.echo.since)this.echo={start,since:t,frames:[],head:0};
     const echo=this.echo,age=t-echo.since;
     if(age>5)return;
     const frames=echo.frames;
-    if(!frames.length||t-frames.at(-1).time>=1/60)frames.push({...p,position:game.position});
-    while(frames.length>1&&frames[1].time<=t-.38)frames.shift();
-    const past=frames[0];if(t-past.time<.37)return;
+    if(frames.length<=echo.head||t-frames.at(-1).time>=1/60)frames.push({...p,position:game.position});
+    while(echo.head+1<frames.length&&frames[echo.head+1].time<=t-.38)echo.head++;
+    if(echo.head>64){frames.splice(0,echo.head);echo.head=0;}
+    const past=frames[echo.head];if(!past||t-past.time<.37)return;
     const anchor=this.point(past.position+2.8,MOUNT_RADIUS);
     const g=this.g;g.save();g.globalAlpha=Math.min(.68,(age-.37)*2,5-age);
-    drawBoy(g,{...past,x:anchor.x,y:anchor.y-10},'#444','#060606');
+    drawBoy(g,{...past,flat:true,x:anchor.x,y:anchor.y-10},'#444','#060606');
     g.restore();
   }
   hazard({n,kind}){
@@ -709,13 +749,15 @@ export class Renderer {
     const follow=this.reduced.matches?Math.min(1,dt*22):Math.min(1,dt*17);
     this.camera=game.directCamera?game.position:this.camera+(game.position-this.camera)*follow;
     const g=this.g;g.fillStyle='#101010';g.fillRect(0,0,W,this.H);
-    const from=Math.max(this.game.practice?this.game.practice.start-2:0,Math.floor(this.camera-22)),to=Math.min(this.game.practice?this.game.practice.end+2:Infinity,Math.ceil(this.camera+this.H/RISE+10));
-    const hazards=hazardsAround(this.camera,22,this.H/RISE+10,game.layout).filter(h=>!game.practice||h.n===game.practice.n);
+    const spanUp=Math.min(24,Math.ceil(this.H/RISE+10));
+    const from=Math.max(this.game.practice?this.game.practice.start-2:0,Math.floor(this.camera-15)),to=Math.min(this.game.practice?this.game.practice.end+2:Infinity,Math.ceil(this.camera+spanUp));
+    const hazards=hazardsAround(this.camera,15,spanUp,game.layout).filter(h=>!game.practice||h.n===game.practice.n);
+    this.features=wallFeaturesAround(this.camera,16,spanUp+2,game.layout).filter(f=>!game.practice||(f.kind!=='rest'&&((f.kind!=='ghost'&&f.kind!=='watcher')||f.n===game.practice.n)));
+    const traveller=this.traveller(hazards);
+    const lightY=traveller.y+traveller.pose.seatDrop+traveller.pose.bob+traveller.pose.crouch+traveller.pose.arm-55;
     for(let n=to;n>=from;n--)if(!this.point(n).front)this.stair(n);
     for(const h of hazards)if(!this.point(h.n).front)this.hazard(h);
-    this.wall();
-    this.features=wallFeaturesAround(this.camera,22,this.H/RISE+10,game.layout).filter(f=>!game.practice||(f.kind!=='rest'&&((f.kind!=='ghost'&&f.kind!=='watcher')||f.n===game.practice.n)));
-    const traveller=this.traveller(hazards);
+    this.wall(lightY-150,lightY+150);
     this.danger=hazards.some(h=>Math.abs(h.n-game.position)<8);
     this.shadow(traveller);this.mimic(traveller);
     this.moment=game.practice?null:quietMoment(this.features,game.position,game.time,game.layout,this.reduced.matches);

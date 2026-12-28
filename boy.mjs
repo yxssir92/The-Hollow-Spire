@@ -133,7 +133,7 @@ export function deathPose(cause,age,reduced=false){
   }
 }
 export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
-  const {x,y,time=0,emotion='shy',reduced=false}=options,p=options.pose??boyPose(options),fabric=weave(g,light,dark);
+  const {x,y,time=0,emotion='shy',reduced=false}=options,p=options.pose??boyPose(options),fabric=options.flat?{tunic:light,cape:dark}:weave(g,light,dark);
   g.save();g.translate(Math.round(x),Math.round(y)+p.seatDrop);
   rearLeg(g,p,fabric.cape,light,dark);frontLeg(g,p,fabric.tunic,light,dark);
   g.translate(p.lean+(emotion==='scared'?1:0),p.bob+p.crouch);
