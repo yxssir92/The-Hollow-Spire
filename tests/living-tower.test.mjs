@@ -20,7 +20,7 @@ test('random layouts have a safe opening, separated complete traps and clear res
     const layout=new TowerLayout(seed),hazards=hazardsAround(0,0,10000,layout);firsts.add(hazards[0].n);
     assert.ok(hazards[0].n>=10);let end=-1;
     for(const {n,kind} of hazards){
-      assert.ok(n-end>=10,`${seed}: ${kind} at ${n} follows ${end}`);families.add(kind);
+      assert.ok(n-end>=7,`${seed}: ${kind} at ${n} follows ${end}`);families.add(kind);
       end=n+(kind==='retract'?retractCount(n)-1:0);
       for(let s=n;s<=end;s++)if(kind==='retract'){
         assert.equal(retractGroupAt(s,layout).n,n);assert.equal(carpetGeometry(s,n,400,layout),null);

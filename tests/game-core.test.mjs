@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -192,7 +192,7 @@ test('retracting groups contain three to five consecutive steps and have safe ne
   assert.deepEqual([...sizes].sort(),[3,4,5]);
 });
 test('every missing step in a group causes a fall, with safe landings on either side',()=>{
-  const n=38,count=retractCount(n),time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+6)/trapSpeed(n);
+  const n=38,count=retractCount(n),time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+4.8)/trapSpeed(n);
   for(let i=0;i<count;i++){
     const g=fresh(n+i);g.time=time;g.tick(.01);assert.equal(g.death,'retract');
   }
@@ -202,11 +202,11 @@ test('every missing step in a group causes a fall, with safe landings on either 
 });
 test('the warning precedes withdrawal and five slow steps can cross the fully extended phase',()=>{
   const n=2800,start=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD)/trapSpeed(n);
-  assert.ok(hazardState('retract',n,start+3.8/trapSpeed(n)).warning);
+  assert.ok(hazardState('retract',n,start+3.0/trapSpeed(n)).warning);
   for(let t=.01;t<=6*.3;t+=.01)assert.equal(hazardState('retract',n,start+t).active,false);
 });
 test('an instantaneous drag still collides with the first missing tread, without skipping it',()=>{
-  const n=38,g=fresh(n-1);g.time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+6)/trapSpeed(n);
+  const n=38,g=fresh(n-1);g.time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+4.8)/trapSpeed(n);
   g.dragBy(6);assert.equal(g.death,'retract');assert.ok(g.highest<n);assert.equal(g.motion,null);
 });
 test('the boy lifts alternate feet while one foot remains planted',()=>{
@@ -253,7 +253,7 @@ test('partial drags count only reached stairs and cannot farm progress by revers
   g.dragBy(.2);assert.equal(g.highest,4);g.dragBy(-10);assert.equal(g.position,0);assert.equal(g.highest,4);
 });
 test('out and in sounds each occur once across a full spear cycle',()=>{
-  const n=12,start=(3.8-seeded(n)*3.8)/trapSpeed(n),duration=3.8/trapSpeed(n);
+  const n=12,start=(SPEAR_PERIOD-seeded(n)*SPEAR_PERIOD)/trapSpeed(n),duration=SPEAR_PERIOD/trapSpeed(n);
   const events=spearMotionEvents(n,start,start+duration,10);
   assert.deepEqual(events.map(e=>e.type),['spear-out','spear-in']);assert.ok(events.every(e=>e.distance===2));
   let fine=[];for(let t=start;t<start+duration;t+=.01)fine.push(...spearMotionEvents(n,t,Math.min(t+.01,start+duration),10));
@@ -261,7 +261,7 @@ test('out and in sounds each occur once across a full spear cycle',()=>{
 });
 test('the simulation emits a nearby spear sound on motion, never again while paused',()=>{
   const g=fresh(10),n=12;
-  g.time=(3.8-seeded(n)*3.8+1.05)/trapSpeed(n);g.tick(.12);
+  g.time=(SPEAR_PERIOD-seeded(n)*SPEAR_PERIOD+.9)/trapSpeed(n);g.tick(.12);
   assert.equal(g.drainEvents().filter(e=>e.type==='spear-out').length,1);
   g.pause();g.tick(3);assert.equal(g.drainEvents().filter(e=>e.type.startsWith('spear-')).length,0);
 });
@@ -299,7 +299,7 @@ test('stone in/out events fire once at actual group motion, with distance to the
   assert.deepEqual(events.map(e=>e.type),['stone-in','stone-out']);assert.ok(events.every(e=>e.distance===0));
   const fine=[];for(let t=start;t<end;t+=.01)fine.push(...stoneMotionEvents(n,t,Math.min(t+.01,end),n+1));
   assert.deepEqual(fine,events);
-  const g=fresh(n-2);g.time=start+4.65/trapSpeed(n);g.tick(.12);
+  const g=fresh(n-2);g.time=start+3.55/trapSpeed(n);g.tick(.12);
   assert.equal(g.drainEvents().filter(e=>e.type==='stone-in').length,1);
   g.pause();g.tick(2);assert.equal(g.drainEvents().length,0);
 });
@@ -483,19 +483,19 @@ test('all five isolated practice lessons have legal tap solutions without record
   }
 });
 test('practice failures use real collisions and retries reset the lesson completely',()=>{
-  const g=new Game({seed:null});g.startPractice('spear');g.time=(3.8-seeded(12)*3.8+1.5)/trapSpeed(12);g.dragBy(12);
+  const g=new Game({seed:null});g.startPractice('spear');g.time=(SPEAR_PERIOD-seeded(12)*SPEAR_PERIOD+1.3)/trapSpeed(12);g.dragBy(12);
   assert.equal(g.death,'spear');assert.ok(g.position<12);g.tick(.7);assert.equal(g.phase,'dead');
   g.startPractice('spear');assert.equal(g.position,8);assert.equal(g.death,null);assert.equal(g.time,0);assert.equal(g.events.length,0);
   g.startPractice('ghost');g.dragBy(20);assert.equal(g.death,'ghost');assert.ok(g.position<24);
-  g.startPractice('retract');g.time=(RETRACT_PERIOD-seeded(38)*RETRACT_PERIOD+6)/trapSpeed(38);g.dragBy(20);assert.equal(g.death,'retract');
+  g.startPractice('retract');g.time=(RETRACT_PERIOD-seeded(38)*RETRACT_PERIOD+4.8)/trapSpeed(38);g.dragBy(20);assert.equal(g.death,'retract');
   g.startPractice('sleeper');g.dragBy(9,30);assert.equal(g.death,'sleeper');
   g.startPractice('sleeper');assert.equal(g.position,57);assert.equal(g.death,null);assert.equal(g.encounter,null);
-  g.startPractice('bell');g.tick(.05);g.tick(2.35);g.dragBy(.2,6);assert.equal(g.death,'bell');
+  g.startPractice('bell');g.tick(.05);g.tick(BELL_INTERVAL*2+.05);g.dragBy(.2,6);assert.equal(g.death,'bell');
   g.startPractice('bell');assert.equal(g.position,68);assert.equal(g.death,null);assert.equal(g.encounter,null);
   assert.equal(g.startPractice('unknown'),false);g.reset(175);assert.equal(g.practice,null);assert.equal(g.minPosition,0);assert.equal(g.maxPosition,Infinity);assert.equal(g.bestScore,175);
 });
 test('practice completion works for a direct drag and cannot inflate progress afterwards',()=>{
-  const g=new Game({seed:null});g.startPractice('spear');g.time=(3.8-seeded(12)*3.8+.1)/trapSpeed(12);g.dragBy(32);
+  const g=new Game({seed:null});g.startPractice('spear');g.time=(SPEAR_PERIOD-seeded(12)*SPEAR_PERIOD+.1)/trapSpeed(12);g.dragBy(32);
   assert.equal(g.position,15);assert.equal(g.phase,'complete');assert.equal(g.highest,15);
   assert.equal(g.drainEvents().filter(e=>e.type==='practice-clear').length,1);g.tick(20);assert.equal(g.drainEvents().length,0);
 });

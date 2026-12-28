@@ -53,7 +53,7 @@ export function pathAngle(step){
   return step*ANGLE+(phase<96?.32*(1-Math.cos(phase*Math.PI/48)):0);
 }
 export function stairStyleAt(n,layout=null){
-  if(n<160||nearRestArea(n,8)||hazardsAround(n,6,8,layout).length)return {outer:OUTER_RADIUS,broken:false};
+  if(n<160||nearRestArea(n,8)||hazardsAround(n,3,3,layout).length)return {outer:OUTER_RADIUS,broken:false};
   const worn=Math.floor((n-160)/48)%2===1;
   return {outer:worn?82+Math.floor(seeded(n+801)*6):OUTER_RADIUS,broken:worn&&seeded(n+86)>.35};
 }
@@ -92,8 +92,8 @@ export function footstepEnvironment(position,layout=null){
   return id==='gallery'||id==='ice'||id==='void'?id:'stone';
 }
 export function quietMoment(features,position,time,layout=null,reduced=false){
-  if(reduced||hazardsAround(position,8,8,layout).length||nearRestArea(position,5))return null;
-  const feature=features.filter(f=>f.n>=24&&['normal','arch','mural','sconce'].includes(f.kind)&&(f.kind!=='normal'||!features.some(other=>other.kind==='arch'&&Math.abs(other.n-f.n)<6))&&Math.abs(f.n-position)<7&&!hazardsAround(f.n,8,8,layout).length).sort((a,b)=>Math.abs(a.n-position)-Math.abs(b.n-position))[0];
+  if(reduced||hazardsAround(position,4,4,layout).length||nearRestArea(position,5))return null;
+  const feature=features.filter(f=>f.n>=24&&['normal','arch','mural','sconce'].includes(f.kind)&&(f.kind!=='normal'||!features.some(other=>other.kind==='arch'&&Math.abs(other.n-f.n)<6))&&Math.abs(f.n-position)<7&&!hazardsAround(f.n,4,4,layout).length).sort((a,b)=>Math.abs(a.n-position)-Math.abs(b.n-position))[0];
   if(!feature)return null;
   const phase=(time+seeded(feature.n+901)*56)%56,duration=feature.kind==='normal'?2.8:2;
   if(phase>=duration)return null;

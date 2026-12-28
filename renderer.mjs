@@ -1,4 +1,4 @@
-import { BELL_INTERVAL, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs';
+import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs';
 import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs';
 import { drawBoy, boyPose, deathPose, CloakSway } from './boy.mjs';
 export { ANGLE, RISE, projectStep } from './geometry.mjs';
@@ -230,7 +230,7 @@ export class Renderer {
   }
   stair(n){
     const g=this.g,tile=this.game.crumbling.get(n),age=tile?this.game.time-tile.since:0;
-    if(tile&&age>.95)return;
+    if(tile&&age>CRUMBLE_TIME)return;
     const group=retractGroupAt(n,this.game.layout),state=group?hazardState('retract',group.n,this.game.time):null;
     const extension=state?.extension??1;
     // The dark slots remain attached to the wall; only the actual stone ledges
@@ -241,7 +241,7 @@ export class Renderer {
       if(extension<.025)return;
     }
     const geometry=treadGeometry(n,this.camera,this.H,extension,this.game.layout);
-    const shift=tile&&age>.65&&!this.reduced.matches?Math.floor(age*20)%2:0;
+    const shift=tile&&age>CRUMBLE_TIME*.58&&!this.reduced.matches?Math.floor(age*22)%2:0;
     const points=face=>face.map(p=>[p.x,p.y+shift]);
     poly(g,points(geometry.outer),'#212121','#090909');
     if(pathElevation(n)>pathElevation(n-1))poly(g,points(geometry.riser),'#464646','#080808');

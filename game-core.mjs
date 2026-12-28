@@ -51,7 +51,9 @@ const KINDS = ['spear','retract','crumble','ghost','spear','retract','ghost','wa
 // Run-local, stateless generation: one candidate per cell, with jittered position
 // and a seed-selected family. No query order or cache can move an existing trap.
 const LATE_KINDS=[...KINDS,'sleeper','bell'];
-export const BELL_INTERVAL=1.15;
+export const BELL_INTERVAL=1.05;
+export const SPEAR_PERIOD=3.1;
+export const CRUMBLE_TIME=.72;
 let previousRunSeed=0;
 function newRunSeed(){
   const data=new Uint32Array(1);
@@ -65,10 +67,21 @@ export class TowerLayout {
     for(let i=families.length-1;i>0;i--){const j=Math.floor(this.random(i,41)*(i+1));[families[i],families[j]]=[families[j],families[i]];}
     const first=families.findIndex(k=>k==='spear'||k==='crumble');[families[0],families[first]]=[families[first],families[0]];
     families.push('watcher','sleeper','bell');
-    this.introductions=[12,32,54,76,118,144,174].map((base,i)=>({n:base+Math.floor(this.random(i,42)*6),kind:families[i]}));
+    const introBases=[12,26,40,54,116,131,147];
+    this.introductions=introBases.map((base,i)=>{
+      const kind=families[i],jitter=kind==='retract'?0:Math.floor(this.random(i,42)*(i===0?4:3));
+      return {n:base+jitter,kind};
+    });
+    const extras=[68,81,163,178].map((base,i)=>{
+      const pool=base<100?['spear','retract','crumble','ghost']:LATE_KINDS;
+      const kind=pool[Math.floor(this.random(i+20,43)*pool.length)];
+      const jitter=kind==='retract'?0:Math.floor(this.random(i+20,44)*3);
+      return {n:base+jitter,kind};
+    }).filter(h=>safeRestHazard(h.n,h.kind));
+    this.early=[...this.introductions,...extras].sort((a,b)=>a.n-b.n);
   }
   isIntroduction(n){
-    return n<200&&this.introductions.some(h=>h.n===n);
+    return n<160&&this.introductions.some(h=>h.n===n);
   }
   random(cell,salt=0){
     let x=(this.seed^Math.imul(cell+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b))>>>0;
@@ -76,10 +89,17 @@ export class TowerLayout {
   }
   hazardAt(n){
     if(!Number.isInteger(n)||n<10)return null;
-    if(n<200)return this.introductions.find(h=>h.n===n)?.kind??null;
-    const cell=Math.floor(n/20),candidate=cell*20+10+Math.floor(this.random(cell)*6);
+    if(n<200)return this.early.find(h=>h.n===n)?.kind??null;
+    // Progressive density: 14 steps (200-499), 12 steps (500-999), 11 steps (1000+).
+    const bandStart=n<500?200:n<1000?500:1000;
+    const stride=n<500?14:n<1000?12:11;
+    const localCell=Math.floor((n-bandStart)/stride);
+    const cellKey=(bandStart*17+localCell)>>>0;
+    const kind=LATE_KINDS[Math.floor(this.random(cellKey,1)*LATE_KINDS.length)];
+    const jitterSpan=stride>=14?3:2;
+    const offset=kind==='retract'?0:1+Math.floor(this.random(cellKey,2)*jitterSpan);
+    const candidate=bandStart+localCell*stride+offset;
     if(n!==candidate)return null;
-    const kind=LATE_KINDS[Math.floor(this.random(cell,1)*LATE_KINDS.length)];
     return safeRestHazard(n,kind);
   }
 }
@@ -108,7 +128,7 @@ export function hazardsAround(position, before = 12, after = 26, layout=null) {
   }
   return result;
 }
-export const trapSpeed = n => 1+Math.min(.32,n/1600);
+export const trapSpeed = n => 1+Math.min(.55,n/1200);
 export const retractCount = n => 3+Math.floor(seeded(n+197)*3);
 export const PRACTICE_LESSONS=Object.freeze({
   spear:{n:12,start:8,end:15,label:'Spears',hint:'Watch the four sockets. Cross after the spears withdraw.',success:'You crossed after the spears withdrew.'},
@@ -123,21 +143,20 @@ export function retractGroupAt(step,layout=null){
   }
   return null;
 }
-export const RETRACT_PERIOD=7.8;
-export function trapCycle(n,time) { return (time*trapSpeed(n)+seeded(n)*3.8)%3.8; }
+export const RETRACT_PERIOD=6.5;
+export function trapCycle(n,time) { return (time*trapSpeed(n)+seeded(n)*SPEAR_PERIOD)%SPEAR_PERIOD; }
 export function hazardState(kind,n,time) {
   const cycle=trapCycle(n,time);
   if(kind==='spear') {
-    const extension=cycle<1.1?0:cycle<1.28?Math.min(1,(cycle-1.1)/.18):cycle<1.95?1:Math.max(0,1-(cycle-1.95)/.55);
-    return {cycle,warning:cycle>=.3&&cycle<1.1,active:extension>.3,extension};
+    const extension=cycle<.95?0:cycle<1.11?Math.min(1,(cycle-.95)/.16):cycle<1.72?1:Math.max(0,1-(cycle-1.72)/.45);
+    return {cycle,warning:cycle>=.25&&cycle<.95,active:extension>.3,extension};
   }
   if(kind==='retract'){
     const phase=(time*trapSpeed(n)+seeded(n)*RETRACT_PERIOD)%RETRACT_PERIOD;
-    // A generous extended interval permits all five steps to be crossed at a
-    // cautious tapping pace. The ledges warn before they start to slide.
-    const extension=phase<4.7?1:phase<5.45?1-(phase-4.7)/.75:phase<6.9?0:Math.min(1,(phase-6.9)/.75);
-    return {cycle:phase,warning:phase>=3.65&&phase<4.7,active:extension<.78,extension,
-      moving:(phase>=4.7&&phase<5.45)||(phase>=6.9&&phase<7.65)};
+    // Extended interval allows crossing all five steps without lingering; ledges warn before sliding.
+    const extension=phase<3.6?1:phase<4.25?1-(phase-3.6)/.65:phase<5.65?0:Math.min(1,(phase-5.65)/.65);
+    return {cycle:phase,warning:phase>=2.7&&phase<3.6,active:extension<.78,extension,
+      moving:(phase>=3.6&&phase<4.25)||(phase>=5.65&&phase<6.3)};
   }
   return {cycle,warning:false,active:false};
 }
@@ -145,10 +164,10 @@ export function hazardState(kind,n,time) {
 // Motion sounds are emitted once at each physical phase transition, including
 // when a frame crosses both transitions. Distance is captured at that moment.
 export function spearMotionEvents(n,fromTime,toTime,position){
-  return motionEvents('spear',n,fromTime,toTime,position,3.8,[[1.1,'spear-out'],[1.95,'spear-in']]);
+  return motionEvents('spear',n,fromTime,toTime,position,SPEAR_PERIOD,[[.95,'spear-out'],[1.72,'spear-in']]);
 }
 export function stoneMotionEvents(n,fromTime,toTime,position){
-  return motionEvents('retract',n,fromTime,toTime,position,RETRACT_PERIOD,[[4.7,'stone-in'],[6.9,'stone-out']]);
+  return motionEvents('retract',n,fromTime,toTime,position,RETRACT_PERIOD,[[3.6,'stone-in'],[5.65,'stone-out']]);
 }
 function motionEvents(kind,n,fromTime,toTime,position,period,phases){
   const events=[],speed=trapSpeed(n),offset=seeded(n)*period;
@@ -354,7 +373,7 @@ export class Game {
     if(e.clear)return;
     if(kind==='sleeper'){
       const old=e.charge;
-      e.charge=Math.max(0,old+Math.abs(this.position-e.last)*.23-dt*(moving ? .65 : 1.15));
+      e.charge=Math.max(0,old+Math.abs(this.position-e.last)*.30-dt*(moving ? .58 : 1.15));
       e.last=this.position;
       if(old<.55&&e.charge>=.55)this.events.push({type:'warning',kind,n});
       if(e.charge>=1)this.die(kind,n);
@@ -396,11 +415,11 @@ export class Game {
       }
       if(kind==='crumble') {
         let tile=this.crumbling.get(n);
-        if(tile&&this.time-tile.since>4.2&&Math.abs(this.position-n)>.6){this.crumbling.delete(n);tile=null;}
+        if(tile&&this.time-tile.since>3.8&&Math.abs(this.position-n)>.6){this.crumbling.delete(n);tile=null;}
         if(Math.abs(this.position-n)<.43&&!tile){
           tile={since:this.time};this.crumbling.set(n,tile);this.events.push({type:'warning',kind,n});
         }
-        if(tile&&this.time-tile.since>.95&&Math.abs(this.position-n)<.43)this.die('crumble',n);
+        if(tile&&this.time-tile.since>CRUMBLE_TIME&&Math.abs(this.position-n)<.43)this.die('crumble',n);
         continue;
       }
       const state=hazardState(kind,n,this.time);
@@ -408,7 +427,7 @@ export class Game {
       if(state.active&&occupied)this.die(kind,n);
       // Fire an audible warning on entering each warning phase near the player.
       if(state.warning&&Math.abs(this.position-n)<5) {
-        const period=kind==='retract'?RETRACT_PERIOD:3.8;
+        const period=kind==='retract'?RETRACT_PERIOD:SPEAR_PERIOD;
         const key=`${n}:${Math.floor((this.time*trapSpeed(n)+seeded(n)*period)/period)}`;
         if(!this.announced.has(key)){this.announced.add(key);this.events.push({type:'warning',kind,n});}
       }

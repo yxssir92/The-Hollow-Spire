@@ -56,7 +56,7 @@ test('passing a spear gives a brief sigh of relief once, without rewarding retre
 });
 test('stopping on bare withdrawn stairs is still fatal despite the new carpet',()=>{
   const n=38,g=new Game({seed:null});g.reset();g.position=g.segment=n-1;
-  g.time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+6)/trapSpeed(n);g.dragBy(5);assert.equal(g.death,'retract');
+  g.time=(RETRACT_PERIOD-seeded(n)*RETRACT_PERIOD+4.8)/trapSpeed(n);g.dragBy(5);assert.equal(g.death,'retract');
 });
 test('title wind starts immediately, has no owl and fades out before tower music',t=>{
   const oldWindow=globalThis.window,sources=[],oscillators=[];
