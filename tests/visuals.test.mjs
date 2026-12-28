@@ -13,11 +13,17 @@ test('breathing, blink and balance leave the planted foot in place',()=>{
   assert.equal(boyPose({edge:true,idleAge:.4,reduced:true}).lean,0);
 });
 test('each defeat has its own motion and no displacement with reduced motion',()=>{
-  const poses=new Set();
+  const poses=new Set(),modes=new Set();
   for(const kind of ['spear','watcher','ghost','crumble','retract','bell','sleeper']){
-    poses.add(JSON.stringify(deathPose(kind,.32)));
+    const pose=deathPose(kind,.32);
+    poses.add(JSON.stringify(pose));modes.add(pose.legMode);
+    assert.ok(Math.abs(pose.tilt)>0);
     assert.deepEqual(deathPose(kind,.32,true),{x:0,y:0});
     assert.deepEqual(deathPose(kind,.65),deathPose(kind,.67));
   }
   assert.equal(poses.size,7);
+  assert.equal(modes.size,7);
+  assert.equal(deathPose('crumble',.4).dropTorch,true);
+  assert.equal(deathPose('bell',.4).cover,true);
+  assert.ok(deathPose('sleeper',.6).flameScale<.3);
 });

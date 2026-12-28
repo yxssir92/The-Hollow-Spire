@@ -119,27 +119,73 @@ function frontLeg(g,p,cloth,light,dark){
   shape(g,[[f.x-1,f.y-3],[f.x+2,f.y-2],[f.x+2,f.y],[f.x-4,f.y],[f.x-3,f.y-1]],dark);
 }
 export function deathPose(cause,age,reduced=false){
-  const u=Math.min(1,age/.65),jolt=Math.sin(u*Math.PI);
+  const u=Math.max(0,Math.min(1,age/.65)),jolt=Math.sin(u*Math.PI);
   if(!cause||reduced)return {x:0,y:0};
   switch(cause){
-    case 'bell':return {x:Math.round(6*Math.sin(u*19)*jolt),y:Math.round(u*14)};
-    case 'sleeper':return {x:-Math.round(u*14),y:-Math.round(u*24)};
-    case 'spear':return {x:Math.round(13*jolt),y:Math.round(16*u*u-5*jolt)};
-    case 'ghost':return {x:Math.round(3*Math.sin(u*29)),y:-Math.round(18*u*u)};
-    case 'watcher':return {x:-Math.round(19*u*u),y:-Math.round(11*jolt)};
-    case 'crumble':return {x:Math.round(3*jolt),y:Math.round(76*u*u)};
-    case 'retract':return {x:Math.round(15*u),y:Math.round(63*u*u-6*jolt)};
+    case 'bell':
+      return {cause,u,x:Math.round(6*Math.sin(u*22)*jolt),y:Math.round(u*11),tilt:-.24*u,crouch:Math.round(11*u),
+        legMode:'kneel',eye:'closed',mouth:'open',cover:true,dropTorch:true,torchX:Math.round(-4*u),torchY:Math.round(14*u*u),torchRot:-.9*u,flameScale:Math.max(.25,1-.65*u),fx:'shock'};
+    case 'sleeper':
+      return {cause,u,x:-Math.round(u*13),y:-Math.round(u*26),tilt:-.12*u,crouch:0,
+        legMode:'dangle',eye:'wide',mouth:'small',pull:3,hem:-2,flameScale:Math.max(.18,1-.82*u),fx:'glare'};
+    case 'spear':
+      return {cause,u,x:Math.round(14*jolt),y:Math.round(14*u*u-6*jolt),tilt:.32*Math.min(1,u*1.5),crouch:Math.round(7*u),
+        legMode:'buckle',eye:'closed',mouth:'open',hem:Math.round(7*jolt),dropTorch:true,torchX:Math.round(-6*u),torchY:Math.round(18*u*u-4*jolt),torchRot:-1.1*u,flameScale:Math.max(.35,1-.5*u),fx:'sparks'};
+    case 'ghost':
+      return {cause,u,x:Math.round(3*Math.sin(u*32)),y:-Math.round(14*u*u),tilt:.14*jolt,crouch:Math.round(6*u),
+        legMode:'recoil',eye:'wide',mouth:'open',pull:8,hem:Math.round(-4*u),flameScale:Math.max(.22,1-.75*u),fx:'shiver'};
+    case 'watcher':
+      return {cause,u,x:-Math.round(22*u*u),y:-Math.round(10*jolt),tilt:.28*u,crouch:Math.round(3*u),
+        legMode:'drag',eye:'wide',mouth:'open',pull:-4,hem:Math.round(9*u),flameScale:Math.max(.3,1-.6*u),fx:'pull'};
+    case 'crumble':
+      return {cause,u,x:Math.round(3*jolt),y:Math.round(76*u*u),tilt:-.22*u,crouch:0,
+        legMode:'flail',eye:'wide',mouth:'open',hem:Math.round(11*u),hood:4,dropTorch:true,torchX:Math.round(-9*u),torchY:Math.round(-22*u),torchRot:.85*u,flameScale:Math.max(.35,1-.45*u),fx:'tumble'};
+    case 'retract':
+      return {cause,u,x:Math.round(17*u),y:Math.round(64*u*u-7*jolt),tilt:.36*u,crouch:0,
+        legMode:'slip',eye:'wide',mouth:'open',hem:Math.round(10*u),hood:4,dropTorch:true,torchX:Math.round(11*u),torchY:Math.round(-20*u),torchRot:1.15*u,flameScale:Math.max(.35,1-.45*u),fx:'tumble'};
     default:return {x:0,y:0};
   }
 }
+function deathLegs(p,d){
+  if(!d?.legMode)return p;
+  const u=d.u||0,near=p.near,far=p.far;
+  const set=(leg,hip,foot)=>Object.assign(leg,solveLeg(hip,foot));
+  if(d.legMode==='kneel'){
+    set(near,{x:2,y:-20+Math.round(9*u)},{x:6,y:0});
+    set(far,{x:-3,y:-20+Math.round(9*u)},{x:-7,y:0});
+  }else if(d.legMode==='dangle'){
+    const sway=Math.round(Math.sin(u*10)*2);
+    set(near,{x:2,y:-20},{x:1+sway,y:4});
+    set(far,{x:-3,y:-20},{x:-4-sway,y:2});
+  }else if(d.legMode==='buckle'){
+    set(near,{x:3,y:-20+Math.round(6*u)},{x:5,y:0});
+    set(far,{x:-2,y:-20+Math.round(6*u)},{x:-8,y:-2});
+  }else if(d.legMode==='recoil'){
+    set(near,{x:2,y:-20+Math.round(5*u)},{x:5,y:0});
+    set(far,{x:-3,y:-20+Math.round(5*u)},{x:-2,y:-4});
+  }else if(d.legMode==='drag'){
+    set(near,{x:2,y:-20},{x:10,y:-2});
+    set(far,{x:-3,y:-20},{x:4,y:-6});
+  }else if(d.legMode==='flail'){
+    const kick=Math.round(Math.sin(u*26)*7);
+    set(near,{x:2,y:-20},{x:3+kick,y:-4-Math.abs(kick)});
+    set(far,{x:-3,y:-20},{x:-4-kick,y:-6-Math.abs(kick)});
+  }else if(d.legMode==='slip'){
+    set(near,{x:2,y:-20},{x:-9,y:-9});
+    set(far,{x:-3,y:-20},{x:7,y:-12});
+  }
+  return p;
+}
 export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
-  const {x,y,time=0,emotion='shy',reduced=false}=options,p=options.pose??boyPose(options),fabric=options.flat?{tunic:light,cape:dark}:weave(g,light,dark);
+  const {x,y,time=0,emotion='shy',reduced=false}=options,d=reduced?null:options.deathState,p=deathLegs(options.pose??boyPose(options),d),fabric=options.flat?{tunic:light,cape:dark}:weave(g,light,dark);
+  const eye=d?.eye??p.eye,mouth=d?.mouth??p.mouth,crouch=p.crouch+(d?.crouch||0);
   g.save();g.translate(Math.round(x),Math.round(y)+p.seatDrop);
+  if(d?.tilt){g.translate(0,-24);g.rotate(d.tilt);g.translate(0,24);}
   rearLeg(g,p,fabric.cape,light,dark);frontLeg(g,p,fabric.tunic,light,dark);
-  g.translate(p.lean+(emotion==='scared'?1:0),p.bob+p.crouch);
+  g.translate(p.lean+(emotion==='scared'?1:0),p.bob+crouch);
   const sway=reduced?0:Math.max(-2,Math.min(7,options.cloakSway||0));
   const gathered=p.rest.kind==='coat'?p.rest.amount:0;
-  const hem=p.hem+Math.round(sway)-Math.round(gathered*3),fold=p.bag+Math.round(sway*.3)-Math.round(gathered);
+  const hem=p.hem+Math.round(sway)-Math.round(gathered*3)+(d?.hem||0),fold=p.bag+Math.round(sway*.3)-Math.round(gathered);
   // Narrow, layered travelling cloak; its lower folds cover the rear thigh.
   shape(g,[[3,-40],[10,-37],[13+fold,-29],[12,-21],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
   shape(g,[[5,-38],[9,-36],[11+fold,-29],[10,-21],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
@@ -147,8 +193,12 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   // A fitted tunic, split skirt and a hanging strap frame both moving legs.
   shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9,-15],[3,-13],[-1,-17],[-5,-14],[-10,-16],[-7,-25],[-11,-32]],light);
   shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7,-16],[3,-15],[-1,-20],[-5,-16],[-8,-17],[-5,-25],[-9,-32]],fabric.tunic);
-  // The free hand briefly gathers the coat or reaches towards the warmth.
-  if(p.rest.amount>.3&&(p.rest.kind==='coat'||p.rest.kind==='warm')){
+  // The free hand briefly gathers the coat, warms by the torch, or clutches the hood on fatal toll.
+  if(d?.cover){
+    const hand={x:4,y:-47},elbow={x:11,y:-36};
+    segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,fabric.tunic);
+    shape(g,[[hand.x-2,hand.y-2],[hand.x+2,hand.y-2],[hand.x+2,hand.y+2],[hand.x-2,hand.y+2]],light);
+  }else if(p.rest.amount>.3&&(p.rest.kind==='coat'||p.rest.kind==='warm')){
     const hand=p.rest.kind==='warm'?{x:-19,y:-44}:{x:3,y:-37},elbow={x:8,y:-28};
     segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,fabric.tunic);
     shape(g,[[hand.x-2,hand.y-2],[hand.x+2,hand.y-2],[hand.x+2,hand.y+2],[hand.x-2,hand.y+2]],light);
@@ -167,41 +217,73 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   g.save();g.translate(0,p.headNod);
   if(p.rest.kind==='glance'&&p.rest.amount>.3){g.translate(-2,0);g.scale(-1,1);}
   if(p.rest.kind==='coat'&&p.rest.amount>.3)g.translate(0,-1);
-  const hoodFold=reduced?0:Math.round((p.hood-1)*.35);
+  const hoodFold=reduced?0:Math.round((p.hood+(d?.hood||0)-1)*.35);
   shape(g,[[-11,-41],[-13,-46],[-11,-52],[-7,-56],[-1,-58],[5+hoodFold,-55],[9+hoodFold,-49],[10,-43],[6,-38],[-2,-37]],light);
   shape(g,[[1,-55],[5,-52],[7,-47],[8,-43],[4,-40],[0,-39],[3,-44]],fabric.tunic);
   shape(g,[[-10,-46],[-8,-50],[-4,-53],[-1,-50],[4,-47],[3,-43],[-2,-40],[-8,-42]],dark);
   // Mirrored, stepped white eyes.
   g.fillStyle=light;
   for(const [eyeX,mirror] of [[-8,false],[-2,true]]){
-    if(p.eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
+    if(eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
     for(const [dx,dy] of [[0,0],[0,1],[1,1],[1,2],[2,2]])g.fillRect(eyeX+(mirror?2-dx:dx),-49+dy,1,1);
-    if(p.eye==='wide')g.fillRect(eyeX,-48,3,2);
+    if(eye==='wide')g.fillRect(eyeX,-48,3,2);
     if(emotion==='nervous')g.fillRect(eyeX,-51,3,1);
   }
   // A short white dash sits in the hood's shadow, below the eyes.
-  if(p.mouth==='open'){
+  if(mouth==='open'){
     g.fillRect(-5,-44,3,3);g.fillStyle=dark;g.fillRect(-4,-43,1,1);
   }else{
     g.fillRect(-5,-43,3,1);
-    if(p.mouth==='sigh')g.fillRect(-12,-43,2,1);
+    if(mouth==='sigh')g.fillRect(-12,-43,2,1);
   }
   // Broad scarf/cowl connects the hood to the shoulders without a long neck.
   shape(g,[[-11,-41],[-5,-39],[5,-40],[10,-37],[12,-35],[3,-34],[-8,-36],[-13,-38]],light);
   shape(g,[[-10,-39],[-5,-37],[5,-38],[8,-36],[1,-36],[-7,-37]],dark);
   g.fillStyle=dark;g.fillRect(-2,-35,1,2);
   g.restore();
-  // Gloved hand holding the torch.
-  g.translate(p.pull,p.arm);
+  // Gloved hand and torch (detaches and tumbles when dropped during a fall or impact).
+  const pull=p.pull+(d?.pull||0);
+  g.translate(pull,p.arm);
   shape(g,[[-8,-37],[-12,-35],[-15,-30],[-21,-35],[-24,-33],[-22,-29],[-14,-26],[-8,-29],[-4,-34]],dark);
   shape(g,[[-8,-36],[-11,-34],[-14,-29],[-20,-33],[-21,-30],[-14,-28],[-9,-30],[-6,-34]],fabric.tunic);
   g.fillStyle=light;g.fillRect(-21,-34,2,4);
   shape(g,[[-26,-38],[-22,-38],[-20,-35],[-21,-31],[-25,-31],[-27,-34]],light);
   shape(g,[[-25,-37],[-22,-37],[-21,-35],[-22,-32],[-24,-32],[-26,-34]],dark);
+  g.save();
+  if(d?.dropTorch){
+    g.translate(-24+(d.torchX||0),-40+(d.torchY||0));
+    if(d.torchRot)g.rotate(d.torchRot);
+    g.translate(24,40);
+  }
   g.fillStyle=dark;g.fillRect(-25,-48,3,17);g.fillStyle=light;g.fillRect(-25,-46,1,12);g.fillRect(-27,-49,7,2);
-  const flame=torchPose(time,options.torchWind||0,reduced),bend=flame.bend;
-  shape(g,[[-25,-50],[-28,-54],[-26+Math.round(bend*.5),-58],[-24,-56],[-23+bend,-64+flame.frame],[-21+bend,-59],[-18+Math.round(bend*.5),-55],[-20,-50]],light);
-  shape(g,[[-23,-51],[-25,-55],[-22+Math.round(bend*.5),-58],[-22,-53]],dark);
+  const flame=torchPose(time,d?.fx==='pull'?1:(options.torchWind||0),reduced),bend=flame.bend;
+  const fs=d?.flameScale??1;
+  if(fs>.22){
+    const fh=Math.max(4,Math.round(14*fs)),fw=Math.max(2,Math.round(4*fs));
+    shape(g,[[-25,-50],[-23-fw,-50-Math.round(fh*.3)],[-23-Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.6)],[-23+bend,-50-fh+flame.frame],[-23+Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.55)],[-23+fw,-50-Math.round(fh*.3)],[-20,-50]],light);
+    if(fs>.45)shape(g,[[-23,-51],[-25,-54],[-22+Math.round(bend*.4),-50-Math.round(fh*.55)],[-22,-53]],dark);
+  }
+  if(d?.fx==='tumble'||d?.fx==='sparks'){
+    g.fillStyle=light;
+    const u=d.u;
+    for(let i=0;i<4;i++){
+      const ang=i*1.6+u*4,r=4+u*12;
+      g.fillRect(Math.round((d.fx==='sparks'?-3:-23)+Math.cos(ang)*r),Math.round((d.fx==='sparks'?-31:-56)+Math.sin(ang)*r),2,1);
+    }
+  }
+  g.restore();
+  // Crisp 1-bit reaction accents for non-impact defeats (bell shock, ghost shiver, sleeper glare).
+  if(d?.fx==='shock'){
+    g.fillStyle=light;
+    const r=13+Math.round(d.u*9);
+    for(const s of [-1,1]){g.fillRect(s*r-1,-52,2,2);g.fillRect(s*(r+3),-46,2,2);g.fillRect(s*r,-40,2,2);}
+  }else if(d?.fx==='shiver'){
+    g.fillStyle=light;
+    for(const s of [-1,1])g.fillRect(s*15,-52+Math.round(Math.sin(d.u*28+s)*3),1,5);
+  }else if(d?.fx==='glare'){
+    g.fillStyle=light;
+    for(const [gx,gy] of [[-14,-61],[12,-60],[-15,-45],[14,-44]])g.fillRect(gx,gy,2,1);
+  }
   if(!reduced&&options.motion&&Math.abs(options.speed)>5){
     g.fillStyle=light;
     for(let i=0;i<5;i++){
@@ -209,6 +291,6 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
       g.fillRect(-23+Math.round(u*Math.min(35,Math.abs(options.speed)*2+9)),Math.round(-60-u*13+2*Math.sin(i+time*8)),1,1);
     }
   }
-  if(!reduced&&Math.floor(time*5)%5===1){g.fillStyle=light;g.fillRect(-25+bend,-67,1,1);}
+  if(!reduced&&!d&&Math.floor(time*5)%5===1){g.fillStyle=light;g.fillRect(-25+bend,-67,1,1);}
   g.restore();
 }

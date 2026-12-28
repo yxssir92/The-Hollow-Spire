@@ -766,7 +766,7 @@ export class Renderer {
       return gap>0&&gap<1.6&&hazardState(kind,n,game.time).active;
     });
     const fall=deathPose(game.death,game.deathAge,reduced);
-    const options={x:p.x+fall.x,y:p.y+fall.y,motion:game.visualMotion,distance:game.gaitDistance,
+    const options={x:p.x+fall.x,y:p.y+fall.y,deathState:game.death?fall:null,motion:game.visualMotion,distance:game.gaitDistance,
       climbing:!game.resting,seat:rest.seat,sleep:rest.sleep,time:game.time,edge,idleAge:game.death?0:game.idleAge,
       torchWind:torchWind(game.position,game.time,this.features),emotion:game.death?'scared':game.emotion,
       speed:game.movementSpeed,cloakSway:this.cloak.update(game.time,game.movementSpeed,reduced),reduced};
@@ -782,12 +782,14 @@ export class Renderer {
     pixelPoly(g,[[-9,-54],[-1,-65],[8,-60],[12,-47],[8,-42],[17+pose.hem,-10],[2,-16],[-8,-18],[-5,-33],[-16,-38],[-17,-44],[-7,-41]],'#080808');
     g.restore();
   }
-  lighting({x,y,pose,time,reduced,emotion}){
-    const tx=x+pose.lean+pose.pull+(emotion==='scared'?1:0)-23;
-    const ty=y+pose.seatDrop+pose.bob+pose.crouch+pose.arm-55;
-    const flicker=reduced?1:1+Math.sin(time*6)*.024+Math.sin(time*11)*.012;
-    for(let x=0;x<W;x++)this.lightX[x]=((x-tx)/108)**2;
-    for(let y=0;y<this.H;y++)this.lightY[y]=((y-ty)/139)**2;
+  lighting({x,y,pose,time,reduced,emotion,deathState}){
+    const tx=x+pose.lean+pose.pull+(deathState?.pull||0)+(emotion==='scared'?1:0)+(deathState?.torchX||0)-23;
+    const ty=y+pose.seatDrop+pose.bob+pose.crouch+(deathState?.crouch||0)+pose.arm+(deathState?.torchY||0)-55;
+    const dim=deathState?.flameScale??1;
+    const flicker=(reduced?1:1+Math.sin(time*6)*.024+Math.sin(time*11)*.012)*(.42+.58*dim);
+    const rx=108*(.62+.38*dim),ry=139*(.62+.38*dim);
+    for(let x=0;x<W;x++)this.lightX[x]=((x-tx)/rx)**2;
+    for(let y=0;y<this.H;y++)this.lightY[y]=((y-ty)/ry)**2;
     const image=this.g.getImageData(0,0,W,this.H),d=image.data,sky=this.sleepSky(),reveal=this.skyAmount||1;
     const scrollY=Math.round(pathElevation(this.camera)*RISE),scrollX=Math.round(this.camera*9);
     for(let y=0;y<this.H;y++)for(let x=0;x<W;x++){
