@@ -63,25 +63,40 @@ function newRunSeed(){
 export class TowerLayout {
   constructor(seed){
     this.seed=seed>>>0;
-    const families=['spear','ghost','retract','crumble'];
-    for(let i=families.length-1;i>0;i--){const j=Math.floor(this.random(i,41)*(i+1));[families[i],families[j]]=[families[j],families[i]];}
-    const first=families.findIndex(k=>k==='spear'||k==='crumble');[families[0],families[first]]=[families[first],families[0]];
-    families.push('watcher','sleeper','bell');
-    const introBases=[12,26,40,54,116,131,147];
-    this.introductions=introBases.map((base,i)=>{
-      const kind=families[i],jitter=kind==='retract'?0:Math.floor(this.random(i,42)*(i===0?4:3));
-      return {n:base+jitter,kind};
-    });
-    const extras=[68,81,163,178].map((base,i)=>{
-      const pool=base<100?['spear','retract','crumble','ghost']:LATE_KINDS;
-      const kind=pool[Math.floor(this.random(i+20,43)*pool.length)];
-      const jitter=kind==='retract'?0:Math.floor(this.random(i+20,44)*3);
-      return {n:base+jitter,kind};
-    }).filter(h=>safeRestHazard(h.n,h.kind));
-    this.early=[...this.introductions,...extras].sort((a,b)=>a.n-b.n);
+    this.decorSeed=Math.floor(this.random(0,99)*10000);
+    const common=['spear','ghost','retract','crumble'];
+    for(let i=common.length-1;i>0;i--){const j=Math.floor(this.random(i,41)*(i+1));[common[i],common[j]]=[common[j],common[i]];}
+    const first=common.findIndex(k=>k==='spear'||k==='crumble');[common[0],common[first]]=[common[first],common[0]];
+    const specials=['watcher','sleeper','bell'];
+    for(let i=specials.length-1;i>0;i--){const j=Math.floor(this.random(i+10,41)*(i+1));[specials[i],specials[j]]=[specials[j],specials[i]];}
+    // Variable early spacing in 0..99: 4 shuffled intros + up to 2 extra common traps before rest 100.
+    const early=[],intros=[];
+    let cursor=12+Math.floor(this.random(0,42)*5);
+    for(let i=0;i<6;i++){
+      const kind=i<4?common[i]:common[Math.floor(this.random(i+20,43)*common.length)];
+      if(cursor>=92||!safeRestHazard(cursor,kind,this))break;
+      const item={n:cursor,kind};
+      early.push(item);
+      if(i<4)intros.push(item);
+      const end=cursor+(kind==='retract'?retractCount(cursor,this)-1:0);
+      cursor=end+8+Math.floor(this.random(i+1,42)*5);
+    }
+    // Variable midgame 100..199: shuffled watcher/sleeper/bell intros + extra late traps before rest 200.
+    cursor=114+Math.floor(this.random(10,42)*5);
+    for(let i=0;i<5;i++){
+      const kind=i<3?specials[i]:LATE_KINDS[Math.floor(this.random(i+30,43)*LATE_KINDS.length)];
+      if(cursor>=192||!safeRestHazard(cursor,kind,this))break;
+      const item={n:cursor,kind};
+      early.push(item);
+      if(i<3)intros.push(item);
+      const end=cursor+(kind==='retract'?retractCount(cursor,this)-1:0);
+      cursor=end+9+Math.floor(this.random(i+11,42)*5);
+    }
+    this.introductions=intros;
+    this.early=early;
   }
   isIntroduction(n){
-    return n<160&&this.introductions.some(h=>h.n===n);
+    return n<192&&this.introductions.some(h=>h.n===n);
   }
   random(cell,salt=0){
     let x=(this.seed^Math.imul(cell+1,0x9e3779b1)^Math.imul(salt+1,0x85ebca6b))>>>0;
@@ -100,11 +115,11 @@ export class TowerLayout {
     const offset=kind==='retract'?0:1+Math.floor(this.random(cellKey,2)*jitterSpan);
     const candidate=bandStart+localCell*stride+offset;
     if(n!==candidate)return null;
-    return safeRestHazard(n,kind);
+    return safeRestHazard(n,kind,this);
   }
 }
-function safeRestHazard(n,kind){
-  const end=n+(kind==='retract'?retractCount(n)-1:0);
+function safeRestHazard(n,kind,layout=null){
+  const end=n+(kind==='retract'?retractCount(n,layout)-1:0);
   return restStopsAround(n,12,12).some(r=>n<=r+12&&end>=r-8)?null:kind;
 }
 export function hazardAt(n,layout=null) {
@@ -129,7 +144,8 @@ export function hazardsAround(position, before = 12, after = 26, layout=null) {
   return result;
 }
 export const trapSpeed = n => 1+Math.min(.55,n/1200);
-export const retractCount = n => 3+Math.floor(seeded(n+197)*3);
+export const retractCount = (n,layout=null) => 3+Math.floor((layout?layout.random(n,71):seeded(n+197))*3);
+const phaseSeed = (n,layout=null) => layout?layout.random(n,83):seeded(n);
 export const PRACTICE_LESSONS=Object.freeze({
   spear:{n:12,start:8,end:15,label:'Spears',hint:'Watch the four sockets. Cross after the spears withdraw.',success:'You crossed after the spears withdrew.'},
   ghost:{n:24,start:18,end:27,label:'Ghost',hint:'Approach the eyes, then stand still until the ghost fades.',success:'You let the ghost fade before passing.'},
@@ -139,20 +155,20 @@ export const PRACTICE_LESSONS=Object.freeze({
 });
 export function retractGroupAt(step,layout=null){
   for(let n=Math.floor(step);n>=Math.max(0,Math.floor(step)-4);n--){
-    if(hazardAt(n,layout)==='retract'&&step<n+retractCount(n))return {n,count:retractCount(n)};
+    if(hazardAt(n,layout)==='retract'&&step<n+retractCount(n,layout))return {n,count:retractCount(n,layout)};
   }
   return null;
 }
 export const RETRACT_PERIOD=6.5;
-export function trapCycle(n,time) { return (time*trapSpeed(n)+seeded(n)*SPEAR_PERIOD)%SPEAR_PERIOD; }
-export function hazardState(kind,n,time) {
-  const cycle=trapCycle(n,time);
+export function trapCycle(n,time,layout=null) { return (time*trapSpeed(n)+phaseSeed(n,layout)*SPEAR_PERIOD)%SPEAR_PERIOD; }
+export function hazardState(kind,n,time,layout=null) {
+  const cycle=trapCycle(n,time,layout);
   if(kind==='spear') {
     const extension=cycle<.95?0:cycle<1.11?Math.min(1,(cycle-.95)/.16):cycle<1.72?1:Math.max(0,1-(cycle-1.72)/.45);
     return {cycle,warning:cycle>=.25&&cycle<.95,active:extension>.3,extension};
   }
   if(kind==='retract'){
-    const phase=(time*trapSpeed(n)+seeded(n)*RETRACT_PERIOD)%RETRACT_PERIOD;
+    const phase=(time*trapSpeed(n)+phaseSeed(n,layout)*RETRACT_PERIOD)%RETRACT_PERIOD;
     // Extended interval allows crossing all five steps without lingering; ledges warn before sliding.
     const extension=phase<3.6?1:phase<4.25?1-(phase-3.6)/.65:phase<5.65?0:Math.min(1,(phase-5.65)/.65);
     return {cycle:phase,warning:phase>=2.7&&phase<3.6,active:extension<.78,extension,
@@ -163,18 +179,18 @@ export function hazardState(kind,n,time) {
 
 // Motion sounds are emitted once at each physical phase transition, including
 // when a frame crosses both transitions. Distance is captured at that moment.
-export function spearMotionEvents(n,fromTime,toTime,position){
-  return motionEvents('spear',n,fromTime,toTime,position,SPEAR_PERIOD,[[.95,'spear-out'],[1.72,'spear-in']]);
+export function spearMotionEvents(n,fromTime,toTime,position,layout=null){
+  return motionEvents('spear',n,fromTime,toTime,position,SPEAR_PERIOD,[[.95,'spear-out'],[1.72,'spear-in']],layout);
 }
-export function stoneMotionEvents(n,fromTime,toTime,position){
-  return motionEvents('retract',n,fromTime,toTime,position,RETRACT_PERIOD,[[3.6,'stone-in'],[5.65,'stone-out']]);
+export function stoneMotionEvents(n,fromTime,toTime,position,layout=null){
+  return motionEvents('retract',n,fromTime,toTime,position,RETRACT_PERIOD,[[3.6,'stone-in'],[5.65,'stone-out']],layout);
 }
-function motionEvents(kind,n,fromTime,toTime,position,period,phases){
-  const events=[],speed=trapSpeed(n),offset=seeded(n)*period;
+function motionEvents(kind,n,fromTime,toTime,position,period,phases,layout=null){
+  const events=[],speed=trapSpeed(n),offset=phaseSeed(n,layout)*period;
   const first=Math.floor((fromTime*speed+offset)/period),last=Math.floor((toTime*speed+offset)/period);
   for(let cycle=first;cycle<=last;cycle++)for(const [phase,type] of phases){
     const at=(cycle*period+phase-offset)/speed;
-    const distance=kind==='retract'?Math.max(n-position,position-(n+retractCount(n)-1),0):Math.abs(n-position);
+    const distance=kind==='retract'?Math.max(n-position,position-(n+retractCount(n,layout)-1),0):Math.abs(n-position);
     if(at>fromTime+1e-9&&at<=toTime+1e-9)events.push({type,kind,n,distance});
   }
   return events;
@@ -390,8 +406,8 @@ export class Game {
   checkWorld(previousTime,dt,moving){
     if(this.encounter&&(this.position<this.encounter.n-6||this.position>this.encounter.n+1.5))this.encounter=null;
     for(const {n,kind} of this.hazards(10,10)){
-      if(kind==='spear')this.events.push(...spearMotionEvents(n,previousTime,this.time,this.position));
-      if(kind==='retract')this.events.push(...stoneMotionEvents(n,previousTime,this.time,this.position));
+      if(kind==='spear')this.events.push(...spearMotionEvents(n,previousTime,this.time,this.position,this.layout));
+      if(kind==='retract')this.events.push(...stoneMotionEvents(n,previousTime,this.time,this.position,this.layout));
     }
     for(const {n,kind} of this.hazards(6,8)) {
       if(kind==='spear'&&this.phase==='playing'&&this.position>n+.65&&this.announced.has(n)&&!this.passedSpears.has(n)){
@@ -422,13 +438,13 @@ export class Game {
         if(tile&&this.time-tile.since>CRUMBLE_TIME&&Math.abs(this.position-n)<.43)this.die('crumble',n);
         continue;
       }
-      const state=hazardState(kind,n,this.time);
-      const occupied=kind==='retract'?this.position>=n-.45&&this.position<=n+retractCount(n)-.55:Math.abs(this.position-n)<.36;
+      const state=hazardState(kind,n,this.time,this.layout);
+      const occupied=kind==='retract'?this.position>=n-.45&&this.position<=n+retractCount(n,this.layout)-.55:Math.abs(this.position-n)<.36;
       if(state.active&&occupied)this.die(kind,n);
       // Fire an audible warning on entering each warning phase near the player.
       if(state.warning&&Math.abs(this.position-n)<5) {
         const period=kind==='retract'?RETRACT_PERIOD:SPEAR_PERIOD;
-        const key=`${n}:${Math.floor((this.time*trapSpeed(n)+seeded(n)*period)/period)}`;
+        const key=`${n}:${Math.floor((this.time*trapSpeed(n)+phaseSeed(n,this.layout)*period)/period)}`;
         if(!this.announced.has(key)){this.announced.add(key);this.events.push({type:'warning',kind,n});}
       }
     }

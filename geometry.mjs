@@ -54,8 +54,9 @@ export function pathAngle(step){
 }
 export function stairStyleAt(n,layout=null){
   if(n<160||nearRestArea(n,8)||hazardsAround(n,3,3,layout).length)return {outer:OUTER_RADIUS,broken:false};
-  const worn=Math.floor((n-160)/48)%2===1;
-  return {outer:worn?82+Math.floor(seeded(n+801)*6):OUTER_RADIUS,broken:worn&&seeded(n+86)>.35};
+  const s=layout?.decorSeed||0;
+  const worn=Math.floor((n-160+(s%48))/48)%2===1;
+  return {outer:worn?82+Math.floor(seeded(n+801+s)*6):OUTER_RADIUS,broken:worn&&seeded(n+86+s)>.35};
 }
 export class SkyFade {
   constructor(){this.reset();}
@@ -175,11 +176,14 @@ function structureAt(n,layout=null){
   const kind=hazardAt(n,layout);
   if(kind==='ghost'||kind==='watcher')return {n,kind};
   const zoneId=towerZone(n).id;
-  const arch=n%48===4||(n>=112&&(n-112)%160===0),window=n%16===0,statue=zoneId==='gallery'&&n%16===8;
+  const archShift=layout?Math.floor(layout.random(1,51)*32):0;
+  const winShift=layout?Math.floor(layout.random(2,52)*12):0;
+  const arch=(n+archShift)%48===4||(n>=112&&(n-112+archShift)%160===0);
+  const window=(n+winShift)%16===0,statue=zoneId==='gallery'&&(n+winShift)%16===8;
   if(!arch&&!window&&!statue)return null;
   const margin=arch?6:5;
   for(let k=n-margin;k<=n+margin;k++)if(hazardAt(k,layout)||retractGroupAt(k,layout))return null;
-  if(statue)return {n,kind:'statue',variant:seeded(n+313)>.45?'cracked':'intact'};
+  if(statue)return {n,kind:'statue',variant:(layout?layout.random(n,53):seeded(n+313))>.45?'cracked':'intact'};
   return arch?{n,kind:'arch',variant:n>=112?'grand':'worn'}:{n,kind:'normal',variant:({gallery:'broken',roots:'ivy',stars:'observatory',void:'broken'})[zoneId]||'plain'};
 }
 const legacyStoryCache=new Map(),runStoryCaches=new WeakMap();
@@ -188,7 +192,8 @@ function storyForBand(band,layout=null){
   const storyCache=layout?runStoryCaches.get(layout):legacyStoryCache;
   if(storyCache.has(band))return storyCache.get(band);
   let story=null;
-  const start=Math.floor(seeded(band+613)*81);
+  const start=layout?Math.floor(layout.random(band,61)*81):Math.floor(seeded(band+613)*81);
+  const storyKind=['mural','sconce','sealed'][layout?Math.floor(layout.random(band,62)*3):band%3];
   // One quiet detail per 96-stair band. The coprime stride examines each
   // candidate once; its result never depends on the camera or visit order.
   const pick=preferRange=>{
@@ -200,7 +205,7 @@ function storyForBand(band,layout=null){
       for(let k=n-4;k<=n+4;k++)if(hazardAt(k,layout)||retractGroupAt(k,layout)){clear=false;break;}
       if(!clear)continue;
       for(let k=n-5;k<=n+5;k++)if(structureAt(k,layout)){clear=false;break;}
-      if(clear)return {n,kind:['mural','sconce','sealed'][band%3]};
+      if(clear)return {n,kind:storyKind};
     }
     return null;
   };

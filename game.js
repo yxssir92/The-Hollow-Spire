@@ -182,7 +182,7 @@ $('ending').addEventListener('click',retry);
 canvas.addEventListener('pointerdown',e=>{
   if(pointer!==null||paused||game.phase==='dying'||(!game.practice&&arrival.phase==='gate'))return;
   e.preventDefault();sound.unlock();updateSound();
-  if(arrival.phase==='title'&&!game.practice){startApproach();return;}
+  if(arrival.phase==='title'&&!game.practice){daily=null;startApproach();return;}
   if(!inside())return;
   if(game.phase==='dead'||game.phase==='complete'){retry();return;}
   pointer=e.pointerId;pointerStart=e.timeStamp;canvas.setPointerCapture(e.pointerId);
@@ -207,7 +207,7 @@ window.addEventListener('keydown',e=>{
   if(['arrowright','arrowleft','d','a',' ','escape','enter'].includes(key))e.preventDefault();
   if(e.repeat)return;
   if(key===' '||key==='escape'){pause();return;}
-  if(key==='enter'&&arrival.phase==='title'&&!game.practice){startApproach();return;}
+  if(key==='enter'&&arrival.phase==='title'&&!game.practice){daily=null;startApproach();return;}
   if(key==='enter'&&(game.phase==='dead'||game.phase==='complete')){retry();return;}
   if(key==='arrowright'||key==='d')request(1);
   if(key==='arrowleft'||key==='a')request(-1);

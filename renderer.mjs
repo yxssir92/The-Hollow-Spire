@@ -168,7 +168,7 @@ export class Renderer {
     return true;
   }
   wall(minY=-40,maxY=this.H+40){
-    const g=this.g,base=this.H*.665+pathElevation(this.camera)*RISE;
+    const g=this.g,base=this.H*.665+pathElevation(this.camera)*RISE,rs=this.game.layout?.decorSeed||0;
     const bottom=Math.ceil((base-minY+26)/23),top=Math.floor((base-maxY-12)/23);
     const rotation=pathAngle(this.camera);
     const colBase=Math.floor(-rotation/.28);
@@ -177,22 +177,22 @@ export class Renderer {
       for(let col=colBase-7;col<colBase+7;col++){
         const a=col*.28+rotation+(row%2)*.14,b=a+.28;
         if(a< -Math.PI/2-.28||b>Math.PI/2+.28)continue;
-        const zone=blendedMasonryZone(rowHeight,seeded(row*31+col*17));
-        const rough=seeded(row*53+col*11)*2.8;
-        const ra=52+rough,rb=52+seeded(row*53+(col+1)*11)*2.8;
+        const zone=blendedMasonryZone(rowHeight,seeded(row*31+col*17+rs));
+        const rough=seeded(row*53+col*11+rs)*2.8;
+        const ra=52+rough,rb=52+seeded(row*53+(col+1)*11+rs)*2.8;
         const x0=92+Math.sin(a)*ra,x1=92+Math.sin(b)*rb;
         const ya=y+Math.cos(a)*8,yb=y+Math.cos(b)*8;
         const face=Math.max(0,Math.cos((a+b)/2+.48));
-        if(zone.id==='void'&&seeded(row+col*61)>.57){
+        if(zone.id==='void'&&seeded(row+col*61+rs)>.57){
           poly(g,[[x0,ya],[x1,yb],[x1,yb-23],[x0,ya-23]],'#060606');
           pixelLine(g,{x:x0,y:ya},{x:x0+3,y:ya-6},'#777');
           continue;
         }
         const baseTone=zone.id==='clouds'?66:zone.id==='gallery'?59:zone.id==='stars'?38:zone.id==='void'?35:46;
         const faceGain=zone.id==='clouds'?112:zone.id==='gallery'?114:zone.id==='stars'?94:zone.id==='void'?92:103;
-        const value=Math.round(baseTone+face*faceGain+seeded(row*19+col)*19);
+        const value=Math.round(baseTone+face*faceGain+seeded(row*19+col+rs)*19);
         poly(g,[[x0,ya],[x1,yb],[x1,yb-23],[x0,ya-23]],`rgb(${value},${value},${value})`,'#101010');
-        const wear=seeded(row*43+col),sx=Math.round(x0)+2,sy=Math.round(ya)-21;
+        const wear=seeded(row*43+col+rs),sx=Math.round(x0)+2,sy=Math.round(ya)-21;
         if(x1-x0>8){
           pixelLine(g,{x:sx,y:sy},{x:x1-2-wear*3,y:yb-21},zone.id==='ice'||zone.id==='clouds'?'#e2e2e2':'#c6c6c6');
           if(wear>.29)pixelText(g,MARKS[Math.floor(wear*19)%MARKS.length],sx+1,sy+3+Math.floor(wear*9),'#181818');
@@ -200,13 +200,13 @@ export class Renderer {
             pixelText(g,'/',sx+4,sy+1,'#080808');
             pixelText(g,'\\',sx+2,sy+6,'#080808');
           }
-          if(zone.id==='damp'&&seeded(row*27-col)>.72){
+          if(zone.id==='damp'&&seeded(row*27-col+rs)>.72){
             pixelText(g,'▓▒░',sx,sy,'#252525');
             pixelText(g,':',sx+3,sy+5,'#414141');
           }
         }
-        if(zone.id==='damp'&&seeded(row*17+col*31)>.6){
-          const x=Math.round(x0+(x1-x0)*.42),yy=Math.round((ya+yb)/2-21),length=4+Math.floor(seeded(row+col*9)*10);
+        if(zone.id==='damp'&&seeded(row*17+col*31+rs)>.6){
+          const x=Math.round(x0+(x1-x0)*.42),yy=Math.round((ya+yb)/2-21),length=4+Math.floor(seeded(row+col*9+rs)*10);
           pixelLine(g,{x,y:yy},{x:x-1,y:yy+length},'#292929');g.fillStyle='#bbb';g.fillRect(x-1,yy+length+1,1,2);
         }
         if(zone.id==='gallery'){
@@ -216,8 +216,8 @@ export class Renderer {
             pixelLine(g,{x:x0+2,y:ya-19},{x:x1-2,y:yb-19},'#bbb');
           }
         }
-        if(x1-x0>9)this.regionStone(zone.id,sx,sy,wear,row,col);
-        if(zone.id==='void'&&seeded(row*41+col*7)>.62){
+        if(x1-x0>9)this.regionStone(zone.id,sx,sy,wear,row,col+(rs%4));
+        if(zone.id==='void'&&seeded(row*41+col*7+rs)>.62){
           poly(g,[[x0+2,ya-22],[x0+6,ya-17],[x0+4,ya-10],[x0+8,ya-4],[x0+3,ya-7],[x0+1,ya-16]],'#090909');
           pixelLine(g,{x:x0+6,y:ya-16},{x:x0+7,y:ya-12},'#ccc');
         }
@@ -231,7 +231,7 @@ export class Renderer {
   stair(n){
     const g=this.g,tile=this.game.crumbling.get(n),age=tile?this.game.time-tile.since:0;
     if(tile&&age>CRUMBLE_TIME)return;
-    const group=retractGroupAt(n,this.game.layout),state=group?hazardState('retract',group.n,this.game.time):null;
+    const group=retractGroupAt(n,this.game.layout),state=group?hazardState('retract',group.n,this.game.time,this.game.layout):null;
     const extension=state?.extension??1;
     // The dark slots remain attached to the wall; only the actual stone ledges
     // slide radially into their sockets, always at their original elevation.
@@ -724,8 +724,8 @@ export class Renderer {
     g.restore();
   }
   moth(p){
-    const game=this.game,rest=game.benchRest,t=p.reduced?0:p.time;
-    const visit=game.position%80;
+    const game=this.game,rest=game.benchRest,t=p.reduced?0:p.time,rs=game.layout?.decorSeed||0;
+    const visit=(game.position+rs%37)%80;
     if(game.practice||game.death||(!rest.seat&&(visit<37||visit>49||this.danger)))return;
     const perch=Math.min(1,rest.seat);
     const x=Math.round(p.x+(-23+Math.sin(t*2.7)*15)*(1-perch));
@@ -735,9 +735,9 @@ export class Renderer {
     g.fillStyle=LIGHT;g.fillRect(x-w,y-2,w-1,3);g.fillRect(x+2,y-2,w-1,3);g.fillRect(x,y,1,3);
   }
   mimic(p){
-    const game=this.game,t=game.time;
+    const game=this.game,t=game.time,rs=game.layout?.decorSeed||0;
     if(this.reduced.matches||this.danger||game.practice||game.resting||game.death){this.echo=null;return;}
-    const band=Math.floor(game.position/80),start=band*80+18;
+    const band=Math.floor(game.position/80),start=band*80+14+(rs+band*13)%34;
     if(game.position<start||game.position>start+12){this.echo=null;return;}
     if(!this.echo||this.echo.start!==start||t<this.echo.since)this.echo={start,since:t,frames:[],head:0};
     const echo=this.echo,age=t-echo.since;
@@ -753,7 +753,7 @@ export class Renderer {
     g.restore();
   }
   hazard({n,kind}){
-    const state=hazardState(kind,n,this.game.time);
+    const state=hazardState(kind,n,this.game.time,this.game.layout);
     if(kind==='spear')this.spear(n,state);
     if(kind==='sleeper'||kind==='bell')this.wallTrap(n,kind);
 
@@ -762,7 +762,7 @@ export class Renderer {
     const g=this.ctx;
     for(const {n,kind} of hazards){
       if(kind!=='spear'||Math.abs(n-this.game.position)>5.5||!this.point(n).front)continue;
-      const state=hazardState(kind,n,this.game.time);
+      const state=hazardState(kind,n,this.game.time,this.game.layout);
       const atPlayer=Math.abs(n-this.game.position)<.6;
       if(foreground!==atPlayer||(state.extension<.02&&!state.warning))continue;
       const tremble=state.warning&&!this.reduced.matches?(Math.floor(this.game.time*16)%3)-1:0;
@@ -783,8 +783,8 @@ export class Renderer {
     }
     const edge=hazards.some(({kind,n})=>{
       if(kind!=='retract')return false;
-      const gap=n>game.position?n-game.position:game.position-(n+retractCount(n)-1);
-      return gap>0&&gap<1.6&&hazardState(kind,n,game.time).active;
+      const gap=n>game.position?n-game.position:game.position-(n+retractCount(n,game.layout)-1);
+      return gap>0&&gap<1.6&&hazardState(kind,n,game.time,game.layout).active;
     });
     const fall=deathPose(game.death,game.deathAge,reduced);
     const options={x:p.x+fall.x,y:p.y+fall.y,deathState:game.death?fall:null,motion:game.visualMotion,distance:game.gaitDistance,

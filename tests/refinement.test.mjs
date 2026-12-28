@@ -41,13 +41,13 @@ test('every family has one isolated first encounter with randomized order and lo
   for(let seed=0;seed<100;seed++){
     const layout=new TowerLayout(seed),intro=layout.introductions,early=hazardsAround(0,0,199,layout);
     orders.add(intro.map(h=>h.kind).join(','));positions.add(intro[0].n);
-    assert.equal(new Set(intro.map(h=>h.kind)).size,7);assert.ok(['spear','crumble'].includes(intro[0].kind));assert.deepEqual(intro.slice(4).map(h=>h.kind),['watcher','sleeper','bell']);
-    assert.ok(early.length>=10);
+    assert.equal(new Set(intro.map(h=>h.kind)).size,7);assert.ok(['spear','crumble'].includes(intro[0].kind));assert.deepEqual(intro.slice(4).map(h=>h.kind).sort(),['bell','sleeper','watcher']);
+    assert.ok(early.length>=9);
     for(const h of intro)assert.equal(hazardAt(h.n,layout),h.kind);
-    for(let i=1;i<early.length;i++){const prev=early[i-1],end=prev.n+(prev.kind==='retract'?retractCount(prev.n)-1:0);assert.ok(early[i].n-end>=7);}
+    for(let i=1;i<early.length;i++){const prev=early[i-1],end=prev.n+(prev.kind==='retract'?retractCount(prev.n,layout)-1:0);assert.ok(early[i].n-end>=7);}
     for(const stop of restStopsAround(0,0,1000))for(let n=stop-8;n<=stop+12;n++)assert.equal(hazardAt(n,layout),null);
   }
-  assert.ok(orders.size>8);assert.ok(positions.size>=3);
+  assert.ok(orders.size>20);assert.ok(positions.size>=4);
 });
 test('an introductory hint arrives eight steps ahead once without auto-moving or changing trap collisions',()=>{
   const g=new Game({seed:42});g.reset();const {n}=g.layout.introductions[0];g.position=g.segment=g.highest=n-7.8;

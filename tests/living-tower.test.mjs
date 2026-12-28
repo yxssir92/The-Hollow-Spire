@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Game,TowerLayout,hazardAt,hazardsAround,retractGroupAt,retractCount,hazardState,restStopsAround,STEP_TIME} from '../game-core.mjs';
+import {Game,TowerLayout,dailyTower,hazardAt,hazardsAround,retractGroupAt,retractCount,hazardState,restStopsAround,STEP_TIME} from '../game-core.mjs';
 import {carpetGeometry,wallFeaturesAround,landingDetails,restLandingGeometry,skyClouds,constellationCount,visitorAppears} from '../geometry.mjs';
 import {boyPose} from '../boy.mjs';
 import {MELODY,BEAT_TIME,melodyAt,musicProfile,Soundscape} from '../audio.mjs';
@@ -21,7 +21,7 @@ test('random layouts have a safe opening, separated complete traps and clear res
     assert.ok(hazards[0].n>=10);let end=-1;
     for(const {n,kind} of hazards){
       assert.ok(n-end>=7,`${seed}: ${kind} at ${n} follows ${end}`);families.add(kind);
-      end=n+(kind==='retract'?retractCount(n)-1:0);
+      end=n+(kind==='retract'?retractCount(n,layout)-1:0);
       for(let s=n;s<=end;s++)if(kind==='retract'){
         assert.equal(retractGroupAt(s,layout).n,n);assert.equal(carpetGeometry(s,n,400,layout),null);
       }
@@ -40,8 +40,8 @@ test('six random runs have a legal cautious tap route through 1000 steps',()=>{
         const n=g.segment+1,kind=hazardAt(n,g.layout);let safe=!g.warningGhost;
         if(g.encounter?.kind==='bell'&&!g.encounter.clear)safe=false;
         if(g.encounter?.charge>.57)safe=false;
-        if(kind==='spear')for(let t=.1;t<.6;t+=.02)if(hazardState(kind,n,g.time+t).active)safe=false;
-        if(kind==='retract')for(let t=.05;t<(retractCount(n)+1)*STEP_TIME+.15;t+=.02)if(hazardState(kind,n,g.time+t).active)safe=false;
+        if(kind==='spear')for(let t=.1;t<.6;t+=.02)if(hazardState(kind,n,g.time+t,g.layout).active)safe=false;
+        if(kind==='retract')for(let t=.05;t<(retractCount(n,g.layout)+1)*STEP_TIME+.15;t+=.02)if(hazardState(kind,n,g.time+t,g.layout).active)safe=false;
         if(safe)g.requestStep(1);
       }
       g.tick(1/60);g.drainEvents();
@@ -54,8 +54,9 @@ test('random hazards use the same real collisions, carpet and window mounting as
   for(const kind of ['spear','ghost','watcher','retract','crumble']){
     const {n}=hazards.find(h=>h.kind===kind),g=new Game({seed:42});g.reset();place(g,n-5);
     if(kind==='spear'||kind==='retract'){
-      for(let t=0;t<10;t+=.01)if(hazardState(kind,n,t).active){g.time=t;break;}
-      g.dragBy(6,20);assert.equal(g.death,kind);
+      place(g,n-2);
+      for(let t=0;t<10;t+=.01)if(hazardState(kind,n,t,g.layout).active){g.time=t;break;}
+      g.dragBy(3,20);assert.equal(g.death,kind);
     }else if(kind==='crumble'){
       place(g,n);g.tick(1.1);assert.equal(g.death,kind);
     }else{
@@ -133,4 +134,20 @@ test('the mysterious visitor appears reliably at 200 and 500 once seated and emi
   // First wall story ("FIND ME") sits comfortably in the early tower before step 90.
   const firstStory=wallFeaturesAround(0,0,95,new TowerLayout(42)).find(f=>['mural','sconce','sealed'].includes(f.kind));
   assert.ok(firstStory&&firstStory.n>=28&&firstStory.n<=84);
+});
+test('normal runs vary in hazards, timings, architecture and decor while daily runs stay identical',()=>{
+  const a=new TowerLayout(101),b=new TowerLayout(202);
+  assert.notEqual(a.decorSeed,b.decorSeed);
+  assert.notDeepEqual(hazardsAround(0,0,300,a),hazardsAround(0,0,300,b));
+  assert.notDeepEqual(wallFeaturesAround(0,0,300,a),wallFeaturesAround(0,0,300,b));
+  assert.notEqual(hazardState('spear',25,1.2,a).cycle,hazardState('spear',25,1.2,b).cycle);
+  const specialOrders=new Set();
+  for(let s=0;s<30;s++)specialOrders.add(new TowerLayout(s).introductions.slice(4).map(h=>h.kind).join(','));
+  assert.ok(specialOrders.size>=4,'watcher, sleeper and bell order varies across runs');
+  const d1=new TowerLayout(dailyTower(new Date('2026-12-28T09:00:00Z')).seed);
+  const d2=new TowerLayout(dailyTower(new Date('2026-12-28T23:59:00Z')).seed);
+  assert.equal(d1.decorSeed,d2.decorSeed);
+  assert.deepEqual(hazardsAround(0,0,500,d1),hazardsAround(0,0,500,d2));
+  assert.deepEqual(wallFeaturesAround(0,0,500,d1),wallFeaturesAround(0,0,500,d2));
+  assert.equal(hazardState('spear',25,1.2,d1).cycle,hazardState('spear',25,1.2,d2).cycle);
 });
