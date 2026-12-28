@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -596,4 +596,39 @@ test('run autosave round-trips seed, progress and cleared ghosts safely while ex
   assert.equal(normalizeSavedRun(dailySnap,'2026-12-29'),null);
   assert.equal(normalizeSavedRun({v:1,seed:-1,position:5,highest:5,time:1}),null);
   g.startPractice('spear');assert.equal(g.exportRun(),null);
+});
+
+test('frame pacer caps 120Hz to steady 60fps, throttles title to 30fps and stops loop when idle',()=>{
+  const pacer=new FramePacer();
+  // 120Hz ProMotion cadence (8.33ms): renders every second frame (~60fps) with accurate dt.
+  let renders=0;
+  for(let i=0;i<12;i++){
+    const r=pacer.step(1000+i*(1000/120),FRAME_INTERVAL_60);
+    if(r.render)renders++;
+  }
+  assert.equal(renders,6);
+  // 60Hz display cadence (16.67ms): never drops frames despite slight jitter.
+  pacer.reset();renders=0;
+  for(let i=0;i<10;i++){
+    const r=pacer.step(2000+i*16.4,FRAME_INTERVAL_60);
+    if(r.render)renders++;
+  }
+  assert.equal(renders,10);
+  // Title meadow runs at 30fps, gameplay at 60fps.
+  assert.equal(frameInterval({inside:false,arrivalPhase:'title'}),FRAME_INTERVAL_30);
+  assert.equal(frameInterval({inside:false,arrivalPhase:'outside'}),FRAME_INTERVAL_60);
+  assert.equal(frameInterval({inside:true,arrivalPhase:'entered'}),FRAME_INTERVAL_60);
+  // Loop stops cleanly when hidden, paused, finished dead/complete, or reduced-motion static title.
+  assert.equal(shouldKeepRunning({hidden:true,inside:true,gamePhase:'playing'}),false);
+  assert.equal(shouldKeepRunning({paused:true,inside:true,gamePhase:'playing'}),false);
+  assert.equal(shouldKeepRunning({paused:true,inside:true,gamePhase:'playing',needsPaint:true}),true);
+  assert.equal(shouldKeepRunning({inside:true,gamePhase:'dying',finished:false}),true);
+  assert.equal(shouldKeepRunning({inside:true,gamePhase:'dead',finished:true}),false);
+  assert.equal(shouldKeepRunning({inside:true,gamePhase:'complete',finished:true}),false);
+  assert.equal(shouldKeepRunning({inside:false,arrivalPhase:'title',reducedMotion:true}),false);
+  assert.equal(shouldKeepRunning({inside:false,arrivalPhase:'title',reducedMotion:false}),true);
+  // Audio context suspends cleanly when backgrounded.
+  const s=new Soundscape();let suspended=0;
+  s.context={state:'running',suspend(){suspended++;return Promise.resolve();}};
+  s.suspend();assert.equal(suspended,1);
 });

@@ -5,6 +5,9 @@ export { ANGLE, RISE, projectStep } from './geometry.mjs';
 export const W = 240;
 const LIGHT = '#e5e3da', DARK = '#10100f';
 const BAYER = [0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
+const BAYER_F = Float32Array.from(BAYER,v=>(v+.5)/64);
+function packRGBA(r,g,b,a=255){return new Uint32Array(new Uint8Array([r,g,b,a]).buffer)[0];}
+const COL_LIT=packRGBA(229,227,218,255),COL_DARK=packRGBA(16,16,16,255),COL_GRAIN=packRGBA(21,21,21,255),COL_DEEP=packRGBA(5,5,5,255);
 const DIGITS = ['111101101101111','010110010010111','111001111100111','111001111001111','101101111001001','111100111001111','111100111101111','111001010010010','111101111101111','111101111001111'];
 // Small bitmap type keeps the engraving identical across browser fonts.
 const STONE={'·':'000000010000000',':':'000010000010000','/':'001001010100100','\\':'100100010001001','#':'101111101111101','░':'100000001000100','▒':'101000101000101','▓':'101010101010101'};
@@ -64,8 +67,13 @@ export class Renderer {
     this.canvas.width=this.scene.width=W;this.canvas.height=this.scene.height=this.H;this.sky.width=W;this.sky.height=this.H;
     this.ctx.imageSmoothingEnabled=this.g.imageSmoothingEnabled=false;
     this.skyCache=null;
-    this.lightY=new Float32Array(this.H);this.grain=new Uint8Array(W*this.H);
-    for(let i=0;i<this.grain.length;i++)this.grain[i]=seeded(i+830)*255;
+    this.lightY=new Float32Array(this.H);this.grain=new Uint8Array(W*this.H);this.darkBg=new Uint32Array(W*this.H);
+    for(let i=0;i<this.grain.length;i++){
+      this.grain[i]=seeded(i+830)*255;
+      this.darkBg[i]=this.grain[i]<3?COL_GRAIN:COL_DARK;
+    }
+    this.outImg=this.ctx.createImageData(W,this.H);
+    this.out32=new Uint32Array(this.outImg.data.buffer);
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
@@ -829,26 +837,65 @@ export class Renderer {
     const ty=y+pose.seatDrop+pose.bob+pose.crouch+(deathState?.crouch||0)+pose.arm+(deathState?.torchY||0)-55;
     const dim=deathState?.flameScale??1;
     const flicker=(reduced?1:1+Math.sin(time*6)*.024+Math.sin(time*11)*.012)*(.42+.58*dim);
-    const rx=108*(.62+.38*dim),ry=139*(.62+.38*dim);
-    for(let x=0;x<W;x++)this.lightX[x]=((x-tx)/rx)**2;
-    for(let y=0;y<this.H;y++)this.lightY[y]=((y-ty)/ry)**2;
-    const image=this.g.getImageData(0,0,W,this.H),d=image.data,sky=this.sleepSky(),reveal=this.skyAmount||1;
+    const rx=108*(.62+.38*dim),ry=139*(.62+.38*dim),invRx=1/rx,invRy=1/ry;
+    let litLeft=W,litRight=-1,litTop=this.H,litBottom=-1;
+    for(let x=0;x<W;x++){
+      const v=(x-tx)*invRx,v2=v*v;this.lightX[x]=v2;
+      if(v2<1){if(x<litLeft)litLeft=x;litRight=x;}
+    }
+    for(let y=0;y<this.H;y++){
+      const v=(y-ty)*invRy,v2=v*v;this.lightY[y]=v2;
+      if(v2<1){if(y<litTop)litTop=y;litBottom=y;}
+    }
+    const sky=this.sleepSky(),reveal=this.skyAmount||1;
     const scrollY=Math.round(pathElevation(this.camera)*RISE),scrollX=Math.round(this.camera*9);
-    for(let y=0;y<this.H;y++)for(let x=0;x<W;x++){
-      const i=(y*W+x)*4,dist=this.lightX[x]+this.lightY[y];
-      const empty=d[i]===16||dist>1;
-      const falloff=Math.max(0,1-dist),lum=empty?0:d[i]/255*falloff*falloff*1.36*flicker;
-      const threshold=(BAYER[((y-scrollY)&7)*8+((x-scrollX)&7)]+.5)/64;
-      const skyLum=sky&&empty?Math.max(0,(sky[i]-16)/239)*reveal:0;
-      const lit=sky&&empty?skyLum>(BAYER[(y&7)*8+(x&7)]+.5)/64:lum>threshold;
-      let value=lit?229:16;
-      // Fixed print grain is separate from the architecture's moving raster.
-      if(!lit&&this.grain[y*W+x]<3)value=21;
-      if(!lit&&dist<.72&&d[i]<12)value=5;
-      d[i]=value;d[i+1]=lit?227:value;d[i+2]=lit?218:value;d[i+3]=255;
+    const out32=this.out32;
+    out32.set(this.darkBg);
+    const hasBox=litLeft<=litRight&&litTop<=litBottom;
+    const bw=hasBox?litRight-litLeft+1:0,bh=hasBox?litBottom-litTop+1:0;
+    const src=hasBox?this.g.getImageData(litLeft,litTop,bw,bh).data:null;
+    const scale=1.36*flicker/255;
+    if(!sky){
+      if(src){
+        for(let y=litTop;y<=litBottom;y++){
+          const ly=this.lightY[y],rowBase=y*W,srcRow=(y-litTop)*bw,bRow=((y-scrollY)&7)<<3;
+          for(let x=litLeft;x<=litRight;x++){
+            const dist=this.lightX[x]+ly;
+            if(dist>1)continue;
+            const r=src[(srcRow+x-litLeft)<<2];
+            if(r===16)continue;
+            const falloff=1-dist;
+            if(r*falloff*falloff*scale>BAYER_F[bRow+((x-scrollX)&7)])out32[rowBase+x]=COL_LIT;
+            else if(dist<.72&&r<12)out32[rowBase+x]=COL_DEEP;
+          }
+        }
+      }
+    }else{
+      const skyScale=reveal/239;
+      for(let y=0;y<this.H;y++){
+        const ly=this.lightY[y],inY=src&&y>=litTop&&y<=litBottom;
+        const rowBase=y*W,skyRow=(y&7)<<3,bRow=((y-scrollY)&7)<<3,srcRow=inY?(y-litTop)*bw:0;
+        for(let x=0;x<W;x++){
+          const idx=rowBase+x;
+          if(inY&&x>=litLeft&&x<=litRight){
+            const dist=this.lightX[x]+ly;
+            if(dist<=1){
+              const r=src[(srcRow+x-litLeft)<<2];
+              if(r!==16){
+                const falloff=1-dist;
+                if(r*falloff*falloff*scale>BAYER_F[bRow+((x-scrollX)&7)])out32[idx]=COL_LIT;
+                else if(dist<.72&&r<12)out32[idx]=COL_DEEP;
+                continue;
+              }
+            }
+          }
+          const sr=sky[idx<<2];
+          if(sr>16&&(sr-16)*skyScale>BAYER_F[skyRow+(x&7)])out32[idx]=COL_LIT;
+        }
+      }
     }
     if(shake.x||shake.y){this.ctx.fillStyle=DARK;this.ctx.fillRect(0,0,W,this.H);}
-    this.ctx.putImageData(image,shake.x,shake.y);
+    this.ctx.putImageData(this.outImg,shake.x,shake.y);
   }
   actor(p){
     const g=this.ctx,rest=this.game.benchRest,pos=this.game.position;

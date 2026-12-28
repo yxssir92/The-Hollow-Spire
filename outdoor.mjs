@@ -3,6 +3,9 @@ import { drawBoy, CloakSway } from './boy.mjs';
 import { ScreenShake } from './geometry.mjs';
 const PAPER='#e5e3da',INK='#10100f';
 const BAYER=[0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
+const BAYER_F=Float32Array.from(BAYER,v=>(v+.5)/64);
+function packRGBA(r,g,b,a=255){return new Uint32Array(new Uint8Array([r,g,b,a]).buffer)[0];}
+const COL_PAPER=packRGBA(229,227,218,255),COL_INK=packRGBA(16,16,15,255);
 function poly(g,p,fill,stroke=null){g.beginPath();p.forEach(([x,y],i)=>i?g.lineTo(x,y):g.moveTo(x,y));g.closePath();g.fillStyle=fill;g.fill();if(stroke){g.strokeStyle=stroke;g.lineWidth=1;g.stroke();}}
 function line(g,x,y,xx,yy,color){g.strokeStyle=color;g.lineWidth=1;g.beginPath();g.moveTo(x,y);g.lineTo(xx,yy);g.stroke();}
 function arch(x,y,w,h){return [[x-w,y],[x-w,y-h+12],[x-w+3,y-h+5],[x,y-h],[x+w-3,y-h+5],[x+w,y-h+12],[x+w,y]];}
@@ -32,20 +35,62 @@ function drawLogo(canvas){
   letter([4,14,31,14,4],72,64,5,1);
 }
 export class Outdoor {
-  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();this.shakeState=new ScreenShake();}
+  constructor(canvas){drawLogo(document.getElementById('logo'));this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});this.skyBg=document.createElement('canvas');this.towerBg=document.createElement('canvas');this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.veils=new Map();this.cloak=new CloakSway();this.shakeState=new ScreenShake();}
   reset(){this.shakeState.reset();}
   shake(strength=2.2,duration=.24){this.shakeState.trigger(strength,duration);}
   resize(){
-    this.scene.width=this.canvas.width;this.scene.height=this.canvas.height;this.g.imageSmoothingEnabled=false;
-    const top=parseFloat(getComputedStyle(document.getElementById('pause')).top)||7;
-    this.safeTop=Math.max(0,top-7)*this.canvas.width/this.canvas.getBoundingClientRect().width;
+    const W=this.canvas.width,H=this.canvas.height;
+    this.scene.width=this.skyBg.width=this.towerBg.width=W;
+    this.scene.height=this.skyBg.height=this.towerBg.height=H;
+    this.g.imageSmoothingEnabled=false;
+    this.outImg=this.ctx.createImageData(W,H);
+    this.out32=new Uint32Array(this.outImg.data.buffer);
+    const ground=Math.round(H*.775),horizon=Math.round(H*.55),mx=188,my=Math.round(H*.345),r=23;
+    // Cache static sky, stars and moon once per viewport size.
+    const sg=this.skyBg.getContext('2d',{alpha:false});sg.imageSmoothingEnabled=false;
+    sg.fillStyle='#101010';sg.fillRect(0,0,W,H);
+    for(let i=0;i<90;i++){const x=Math.floor(seeded(i+7)*W),y=Math.floor(seeded(i+330)*H*.58);sg.fillStyle=i%5?'#777':'#ddd';sg.fillRect(x,y,1,1);}
+    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r){sg.fillStyle=seeded((x+40)*71+y+90)>.92?'#aaa':'#eee';sg.fillRect(mx+x,my+y,1,1);}
+    for(const [dx,dy,rr] of [[-8,-4,4],[9,5,6],[-3,13,3]]){sg.strokeStyle='#999';sg.beginPath();sg.arc(mx+dx,my+dy,rr,0,Math.PI*1.6);sg.stroke();}
+    // Cache static stone tower silhouette and doorway once per viewport size.
+    const tg=this.towerBg.getContext('2d');tg.imageSmoothingEnabled=false;tg.clearRect(0,0,W,H);
+    const top=-45,right=83;
+    poly(tg,[[-10,top+7],[5,top],[20,top+4],[35,top-2],[54,top+5],[right,top+17],[right,ground+3],[-10,ground+9]],'#777','#111');
+    poly(tg,[[-10,top+7],[16,top+2],[22,ground+5],[-10,ground+9]],'#242424');
+    poly(tg,[[65,top+12],[83,top+17],[83,ground+3],[67,ground+6]],'#393939');
+    for(let row=0;row<(ground-top)/15;row++){
+      const y=top+row*15+7;
+      line(tg,0,y,83,y+4,'#161616');
+      if(row%6===1){
+        poly(tg,[[0,y-4],[86,y],[86,y+4],[0,y]],'#333','#090909');
+        line(tg,0,y-4,86,y,'#bbb');
+      }
+      for(let col=0;col<5;col++){const x=col*19+(row%2)*9;const sy=y+x*.05;
+        line(tg,x,sy,x,sy+15,'#111');
+        if(x<65&&seeded(row*17+col)>.4)line(tg,x+1,sy+1,x+13,sy+2,'#aaa');}
+    }
+    for(const y of [H*.22,H*.45])poly(tg,arch(47,y,4,26),'#0a0a0a','#aaa');
+    poly(tg,arch(49,ground+1,22,74),'#bbb','#222');
+    poly(tg,arch(49,ground,16,67),'#080808','#ddd');
+    for(let i=0;i<4;i++)for(const side of [-1,1])line(tg,49+side*17,ground-i*12,49+side*22,ground-i*12,'#444');
+    // Precompute grass blades and flower stems so per-frame drawing batches cleanly.
+    this.grassX=new Int16Array(720);this.grassY=new Int16Array(720);this.grassH=new Uint8Array(720);this.grassP=new Float32Array(720);
+    for(let i=0;i<720;i++){
+      const x=Math.floor(seeded(i*3+71)*W),y=Math.floor(horizon+26+seeded(i*7+312)*(H-horizon-22));
+      this.grassX[i]=x;this.grassY[i]=y;this.grassH[i]=2+Math.floor(seeded(i+54)*5);this.grassP[i]=x*.05+y*.015;
+    }
+    this.flowerX=new Int16Array(40);this.flowerY=new Int16Array(40);this.flowerP=new Float32Array(40);
+    for(let i=0;i<40;i++){
+      const x=Math.floor(75+seeded(i+916)*160),y=Math.floor(ground-22+seeded(i+201)*(H-ground+12));
+      this.flowerX[i]=x;this.flowerY[i]=y;this.flowerP[i]=x*.05+y*.015;
+    }
+    const topPx=parseFloat(getComputedStyle(document.getElementById('pause')).top)||7;
+    this.safeTop=Math.max(0,topPx-7)*W/this.canvas.getBoundingClientRect().width;
   }
   draw(arrival){
     if(this.scene.width!==this.canvas.width||this.scene.height!==this.canvas.height)this.resize();
-    const g=this.g,W=this.scene.width,H=this.scene.height,t=this.reduced.matches?0:arrival.time,ground=Math.round(H*.775),horizon=Math.round(H*.55);
-    g.fillStyle='#101010';g.fillRect(0,0,W,H);
-    // Sparse fixed stars, then the moon and slowly travelling banks of cloud.
-    for(let i=0;i<90;i++){const x=Math.floor(seeded(i+7)*W),y=Math.floor(seeded(i+330)*H*.58);g.fillStyle=i%5?'#777':'#ddd';g.fillRect(x,y,1,1);}
+    const g=this.g,W=this.scene.width,H=this.scene.height,t=this.reduced.matches?0:arrival.time,ground=Math.round(H*.775),horizon=Math.round(H*.55),my=Math.round(H*.345);
+    g.drawImage(this.skyBg,0,0);
     const meteor=(t+12)%17;
     if(meteor<.95){
       for(let j=0;j<20;j++){
@@ -54,10 +99,6 @@ export class Outdoor {
         g.fillRect(Math.round(223-u*83),Math.round(H*.235+u*28),1,1);
       }
     }
-    const mx=188,my=Math.round(H*.345),r=23;
-    for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r){g.fillStyle=seeded((x+40)*71+y+90)>.92?'#aaa':'#eee';g.fillRect(mx+x,my+y,1,1);}
-    // Crater rims stay attached to the moon, never randomise each frame.
-    for(const [dx,dy,rr] of [[-8,-4,4],[9,5,6],[-3,13,3]]){g.strokeStyle='#999';g.beginPath();g.arc(mx+dx,my+dy,rr,0,Math.PI*1.6);g.stroke();}
     for(let i=0;i<5;i++){
       const x=((i*73+t*(i%2?1.3:.8))%340)-80,y=my-22+i*12;
       poly(g,[[x,y+8],[x+8,y+3],[x+23,y+3],[x+31,y],[x+42,y+4],[x+67,y+5],[x+81,y+9],[x+57,y+12],[x+9,y+11]],i%2?'#282828':'#555');
@@ -68,37 +109,37 @@ export class Outdoor {
     // Silver grass across a broad meadow, with a worn path to the threshold.
     poly(g,[[0,horizon+35],[40,horizon+24],[104,horizon+30],[173,horizon+18],[240,horizon+28],[240,H],[0,H]],'#414141');
     poly(g,[[47,ground-2],[70,ground-7],[240,ground+21],[240,ground+35],[145,ground+10],[58,ground+6]],'#777');
+    const wind=t*1.4;
+    g.lineWidth=1;
+    g.strokeStyle='#9b9b9b';g.beginPath();
     for(let i=0;i<720;i++){
-      const x=Math.floor(seeded(i*3+71)*W),y=Math.floor(horizon+26+seeded(i*7+312)*(H-horizon-22));
-      const h=2+Math.floor(seeded(i+54)*5),sway=Math.round(Math.sin(t*1.4+x*.05+y*.015)*1.5);
-      line(g,x,y,x-2+sway,y-h,'#9b9b9b');if(i%3===0)line(g,x,y,x+2+sway,y-h+1,'#bbb');
+      const x=this.grassX[i],y=this.grassY[i],sway=Math.round(Math.sin(wind+this.grassP[i])*1.5);
+      g.moveTo(x,y);g.lineTo(x-2+sway,y-this.grassH[i]);
     }
+    g.stroke();
+    g.strokeStyle='#bbb';g.beginPath();
+    for(let i=0;i<720;i+=3){
+      const x=this.grassX[i],y=this.grassY[i],sway=Math.round(Math.sin(wind+this.grassP[i])*1.5);
+      g.moveTo(x,y);g.lineTo(x+2+sway,y-this.grassH[i]+1);
+    }
+    g.stroke();
+    g.strokeStyle='#999';g.beginPath();
     for(let i=0;i<40;i++){
-      const x=Math.floor(75+seeded(i+916)*160),y=Math.floor(ground-22+seeded(i+201)*(H-ground+12));
-      const bud=x+Math.round(2*Math.sin(t*1.4+x*.05+y*.015));
-      line(g,x,y,bud,y-5,'#999');g.fillStyle='#eee';g.fillRect(bud-2,y-6,5,1);g.fillRect(bud,y-8,1,5);g.fillStyle='#111';g.fillRect(bud,y-6,1,1);
+      const x=this.flowerX[i],y=this.flowerY[i],bud=x+Math.round(2*Math.sin(wind+this.flowerP[i]));
+      g.moveTo(x,y);g.lineTo(bud,y-5);
     }
-    // The tower is a heavy, faceted mass at the left of the moonlit landscape.
-    const top=-45,right=83;
-    poly(g,[[-10,top+7],[5,top],[20,top+4],[35,top-2],[54,top+5],[right,top+17],[right,ground+3],[-10,ground+9]],'#777','#111');
-    poly(g,[[-10,top+7],[16,top+2],[22,ground+5],[-10,ground+9]],'#242424');
-    poly(g,[[65,top+12],[83,top+17],[83,ground+3],[67,ground+6]],'#393939');
-    for(let row=0;row<(ground-top)/15;row++){
-      const y=top+row*15+7;
-      line(g,0,y,83,y+4,'#161616');
-      if(row%6===1){
-        poly(g,[[0,y-4],[86,y],[86,y+4],[0,y]],'#333','#090909');
-        line(g,0,y-4,86,y,'#bbb');
-      }
-      for(let col=0;col<5;col++){const x=col*19+(row%2)*9;const sy=y+x*.05;
-        line(g,x,sy,x,sy+15,'#111');
-        if(x<65&&seeded(row*17+col)>.4)line(g,x+1,sy+1,x+13,sy+2,'#aaa');}
+    g.stroke();
+    g.fillStyle='#eee';
+    for(let i=0;i<40;i++){
+      const y=this.flowerY[i],bud=this.flowerX[i]+Math.round(2*Math.sin(wind+this.flowerP[i]));
+      g.fillRect(bud-2,y-6,5,1);g.fillRect(bud,y-8,1,5);
     }
-    // Narrow upper window and a deep, arched doorway.
-    for(const y of [H*.22,H*.45])poly(g,arch(47,y,4,26),'#0a0a0a','#aaa');
-    poly(g,arch(49,ground+1,22,74),'#bbb','#222');
-    poly(g,arch(49,ground,16,67),'#080808','#ddd');
-    for(let i=0;i<4;i++)for(const side of [-1,1])line(g,49+side*17,ground-i*12,49+side*22,ground-i*12,'#444');
+    g.fillStyle='#111';
+    for(let i=0;i<40;i++){
+      const y=this.flowerY[i],bud=this.flowerX[i]+Math.round(2*Math.sin(wind+this.flowerP[i]));
+      g.fillRect(bud,y-6,1,1);
+    }
+    g.drawImage(this.towerBg,0,0);
     // The title uses the same boy at the right, not a separate illustration.
     const shake=this.shakeState.sample(arrival.time,this.reduced.matches);
     this.dither(g,W,H,shake);
@@ -133,13 +174,16 @@ export class Outdoor {
     }
   }
   dither(g,W,H,shake={x:0,y:0}){
-    const img=g.getImageData(0,0,W,H),d=img.data;
-    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
-      const i=(y*W+x)*4,lum=Math.max(0,(d[i]-15)/240),on=lum>(BAYER[(y&7)*8+(x&7)]+.5)/64;
-      d[i]=on?229:16;d[i+1]=on?227:16;d[i+2]=on?218:15;d[i+3]=255;
+    const src=g.getImageData(0,0,W,H).data,out32=this.out32;
+    for(let y=0;y<H;y++){
+      const row=y*W,bRow=(y&7)<<3;
+      for(let x=0;x<W;x++){
+        const idx=row+x,r=src[idx<<2];
+        out32[idx]=r>15&&(r-15)/240>BAYER_F[bRow+(x&7)]?COL_PAPER:COL_INK;
+      }
     }
     if(shake.x||shake.y){this.ctx.fillStyle=INK;this.ctx.fillRect(0,0,W,H);}
-    this.ctx.putImageData(img,shake.x,shake.y);
+    this.ctx.putImageData(this.outImg,shake.x,shake.y);
   }
   veil(amount,W=this.canvas.width,H=this.canvas.height){
     const level=Math.max(0,Math.min(64,Math.round(amount*64)));if(!level)return;

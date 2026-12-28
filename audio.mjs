@@ -57,6 +57,7 @@ export class Soundscape {
   }
   apply(){if(this.master)this.master.gain.setTargetAtTime(this.enabled&&!this.paused ? .36 : 0,this.context.currentTime,.035);}
   setPaused(value){this.paused=value;this.apply();}
+  suspend(){if(this.context?.state==='running')this.context.suspend?.().catch(()=>{});}
   setVolumes(music,effects){
     const clamp=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):1;
     this.musicVolume=clamp(music);this.effectsVolume=clamp(effects);

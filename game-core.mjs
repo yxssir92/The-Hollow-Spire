@@ -4,6 +4,30 @@ export function dailyTower(date=new Date()){
 }
 export const STEP_TIME = .22;
 export const GHOST_STILL_TIME = .85;
+export const FRAME_INTERVAL_60 = 14.5;
+export const FRAME_INTERVAL_30 = 30;
+export class FramePacer {
+  constructor(){this.reset();}
+  reset(){this.last=null;}
+  step(now,interval=FRAME_INTERVAL_60,force=false){
+    if(!Number.isFinite(now))return {render:false,dt:0};
+    if(this.last===null||now<this.last){this.last=now;return {render:true,dt:0};}
+    const elapsed=now-this.last;
+    if(!force&&elapsed<interval)return {render:false,dt:0};
+    this.last=now;
+    return {render:true,dt:Math.min(.08,elapsed/1000)};
+  }
+}
+export function frameInterval({inside=false,arrivalPhase='title'}={}){
+  return !inside&&arrivalPhase==='title'?FRAME_INTERVAL_30:FRAME_INTERVAL_60;
+}
+export function shouldKeepRunning({hidden=false,paused=false,inside=false,gamePhase='ready',arrivalPhase='title',finished=false,needsPaint=false,reducedMotion=false}={}){
+  if(hidden)return false;
+  if(needsPaint)return true;
+  if(paused)return false;
+  if(inside)return !((gamePhase==='dead'||gamePhase==='complete')&&finished);
+  return !(arrivalPhase==='title'&&reducedMotion);
+}
 const DEATH_DETAILS={
   sleeper:['The sleeper woke','Take a few slow steps, then pause until the eyelid closes.'],
   bell:['The third toll','Stop before the third toll. Wait for the bell to go dark.'],

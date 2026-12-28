@@ -1,4 +1,4 @@
-import { dailyTower, Game, SwipeGesture, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
 import { footstepEnvironment, towerZone } from './geometry.mjs';
 import { Renderer, scoreCard } from './renderer.mjs';
 import { Soundscape } from './audio.mjs';
@@ -8,8 +8,8 @@ import { Outdoor } from './outdoor.mjs';
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
 let game=mainGame;
-const arrival=new Arrival(),outdoor=new Outdoor(canvas);
-let previous=0,best=0,pointer=null,pointerStart=0,finished=false,hintUntil=0,lastScore=-1,paused=false,entryFade=0;
+const arrival=new Arrival(),outdoor=new Outdoor(canvas),pacer=new FramePacer();
+let rafId=0,best=0,pointer=null,pointerStart=0,finished=false,hintUntil=0,lastScore=-1,paused=false,entryFade=0;
 let daily=null,cardURL=null,needsPaint=true,tutorial=0;
 try{tutorial=localStorage.getItem('hollow-tutorial')==='done'?3:0;}catch{}
 let settings=normalizeSettings();
@@ -18,6 +18,30 @@ gesture.setSensitivity(settings.swipeSensitivity);sound.setVolumes(settings.musi
 sound.setScene('outside');
 try{const value=Number(localStorage.getItem('nachtwendel-best'));best=Number.isSafeInteger(value)&&value>=0?value:0;}catch{}
 const inside=()=>!!game.practice||arrival.phase==='entered';
+function loopState(){
+  return {
+    hidden:document.hidden,
+    paused,
+    inside:inside(),
+    gamePhase:game.phase,
+    arrivalPhase:arrival.phase,
+    finished,
+    needsPaint,
+    reducedMotion:outdoor.reduced.matches
+  };
+}
+function stopLoop(){
+  if(rafId){cancelAnimationFrame(rafId);rafId=0;}
+  pacer.reset();
+}
+function wake(paint=false){
+  if(paint)needsPaint=true;
+  if(document.hidden)return;
+  if(!rafId&&shouldKeepRunning(loopState())){
+    pacer.reset();
+    rafId=requestAnimationFrame(frame);
+  }
+}
 const OUTDOOR_LABEL='A hooded traveller with a torch approaches a moonlit tower. Tap to enter.';
 const INDOOR_LABEL='Inside The Hollow Spire. Drag or tap right to climb, left to retreat. Release to stop.';
 const SAVE_KEY='hollow-autosave-v1';
@@ -83,12 +107,14 @@ function startPractice(kind){
   if(!PRACTICE_LESSONS[kind])return;
   endDragging();lessonGame.startPractice(kind);game=lessonGame;renderer.reset();paused=false;finished=false;lastScore=-1;entryFade=0;
   hidePanels();canvas.setAttribute('aria-label',INDOOR_LABEL);sound.setScene('tower');sound.reset();sound.setPaused(false);sound.unlock();updateSound();message(game.practice.hint,4);
+  wake(true);
 }
 function leavePractice(){
   if(!game.practice)return;
-  endDragging();game=mainGame;renderer.reset();renderer.camera=game.position;lastScore=-1;finished=false;paused=true;needsPaint=true;
+  endDragging();game=mainGame;renderer.reset();renderer.camera=game.position;lastScore=-1;finished=false;paused=true;needsPaint=false;
   hidePanels();updatePausePanel();$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');
-  if(inside()){renderer.draw(game,0);needsPaint=false;}else outdoor.draw(arrival);
+  if(inside())renderer.draw(game,0);else outdoor.draw(arrival);
+  stopLoop();
   sound.setScene(arrival.phase==='entered'?'tower':'outside');sound.setPaused(true);$('hint').textContent='';hintUntil=game.time;updateSound();
   $('score').textContent=inside()?`${game.highest} ${game.highest===1?'step':'steps'}`:'Outside the tower.';
 }
@@ -98,6 +124,7 @@ function startApproach(){
   if(arrival.phase!=='title')arrival.reset();outdoor.reset();arrival.begin();game.reset(best);game.daily=daily;game.phase='ready';paused=false;finished=false;
   endDragging();hidePanels();canvas.setAttribute('aria-label',OUTDOOR_LABEL);sound.setScene('outside');sound.setPaused(false);sound.unlock();updateSound();
   $('score').textContent='Outside the tower.';$('hint').textContent='';
+  wake(true);
 }
 function resumeSavedRun(){
   const saved=loadSavedRun();
@@ -114,6 +141,7 @@ function resumeSavedRun(){
   $('pause').setAttribute('aria-label','Resume game');updateSound();
   $('score').textContent=`${game.highest} ${game.highest===1?'step':'steps'}`;$('hint').textContent='';
   renderer.draw(game,0);
+  stopLoop();
   return true;
 }
 function startRun(fromGate=false){
@@ -121,16 +149,18 @@ function startRun(fromGate=false){
   arrival.phase='entered';arrival.paused=false;game.fixedSeed=daily?.seed;game.reset(daily?0:best);game.daily=daily;renderer.reset();paused=false;finished=false;lastScore=-1;
   endDragging();hidePanels();canvas.setAttribute('aria-label',INDOOR_LABEL);sound.setScene('tower');sound.reset();sound.setPaused(false);sound.unlock();updateSound();
   entryFade=fromGate?.5:0;message('Right to climb · left to retreat · release to stop',3.5);
+  wake(true);
 }
 function pause(){
   if(!$('practice-picker').hidden){$('practice-picker').hidden=true;$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;return;}
   if((arrival.phase==='title'&&!game.practice)||['dead','dying','complete'].includes(game.phase))return;
   if(!paused){
     paused=true;if(inside())game.pause();else arrival.pause();endDragging();sound.setPaused(true);
-    saveActiveRun();updatePausePanel();
+    saveActiveRun();updatePausePanel();stopLoop();
     $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateSound();
   }else{
     paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');
+    wake(true);
   }
 }
 function request(direction){
@@ -254,23 +284,41 @@ window.addEventListener('keydown',e=>{
   if(key==='arrowleft'||key==='a')request(-1);
 });
 window.addEventListener('blur',()=>{saveActiveRun();if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();});
-window.addEventListener('pagehide',saveActiveRun);
-document.addEventListener('visibilitychange',()=>{if(document.hidden){saveActiveRun();if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();}});
-new ResizeObserver(()=>{renderer.resize();needsPaint=true;}).observe(canvas);
+window.addEventListener('pagehide',()=>{saveActiveRun();stopLoop();sound.suspend();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    saveActiveRun();
+    if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();
+    stopLoop();sound.suspend();
+  }else{
+    if(!paused)sound.unlock();
+    wake(false);
+  }
+});
+outdoor.reduced.addEventListener?.('change',()=>wake(true));
+new ResizeObserver(()=>{renderer.resize();wake(true);}).observe(canvas);
 function frame(now){
-  if(document.hidden){previous=now;requestAnimationFrame(frame);return;}
-  const dt=Math.min(.08,Math.max(0,(now-previous)/1000));previous=now;
+  rafId=0;
+  if(document.hidden){pacer.reset();return;}
+  const step=pacer.step(now,frameInterval(loopState()),needsPaint);
+  if(!step.render){
+    if(shouldKeepRunning(loopState()))rafId=requestAnimationFrame(frame);
+    return;
+  }
+  const dt=paused||finished?0:step.dt;
   if(!inside()){
-    arrival.tick(dt);
-    for(const event of arrival.drainEvents()){
-      sound.event(event);
-      if(event.type==='gate-enter'){$('hint').textContent='';endDragging();}
-      if(event.type==='gate-close')outdoor.shake(2.2,.24);
-      if(event.type==='entered')startRun(true);
+    if(!paused){
+      arrival.tick(dt);
+      for(const event of arrival.drainEvents()){
+        sound.event(event);
+        if(event.type==='gate-enter'){$('hint').textContent='';endDragging();}
+        if(event.type==='gate-close')outdoor.shake(2.2,.24);
+        if(event.type==='entered')startRun(true);
+      }
     }
   }
   if(inside()){
-    game.tick(dt);
+    if(!paused&&!finished)game.tick(dt);
     for(const event of game.drainEvents()){
       sound.event(event.type==='step'?{...event,environment:footstepEnvironment(event.n,game.layout)}:event);
       if(event.type==='notice'){
@@ -304,9 +352,11 @@ function frame(now){
     if(!paused||needsPaint){renderer.draw(game,dt);needsPaint=false;}
     if(entryFade>0){outdoor.veil(entryFade/.5);if(!paused)entryFade=Math.max(0,entryFade-dt);}
   }else{
-    sound.outdoors(arrival.time);outdoor.draw(arrival);
+    if(!paused)sound.outdoors(arrival.time);
+    outdoor.draw(arrival);needsPaint=false;
   }
-  requestAnimationFrame(frame);
+  if(shouldKeepRunning(loopState()))rafId=requestAnimationFrame(frame);
+  else pacer.reset();
 }
-sound.unlock();updateSound();updateSettings();updateContinueButton();requestAnimationFrame(frame);
+sound.unlock();updateSound();updateSettings();updateContinueButton();wake(true);
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
