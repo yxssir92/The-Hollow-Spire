@@ -204,6 +204,30 @@ export function normalizeSettings(value){
   const volume=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):1;
   return {swipeSensitivity:Object.hasOwn(SWIPE_SENSITIVITY,source.swipeSensitivity)?source.swipeSensitivity:'normal',musicVolume:volume(source.musicVolume),effectsVolume:volume(source.effectsVolume)};
 }
+export function normalizeSavedRun(raw,todayDay=null){
+  if(!raw||typeof raw!=='object'||raw.v!==1)return null;
+  if(!Number.isInteger(raw.seed)||raw.seed<0||raw.seed>0xffffffff)return null;
+  if(!Number.isFinite(raw.position)||raw.position<0||!Number.isSafeInteger(raw.highest)||raw.highest<1)return null;
+  if(raw.position>raw.highest+1||!Number.isFinite(raw.time)||raw.time<0)return null;
+  let daily=null;
+  if(raw.daily!==null&&raw.daily!==undefined){
+    if(typeof raw.daily!=='object'||typeof raw.daily.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(raw.daily.day))return null;
+    if(!Number.isInteger(raw.daily.seed)||raw.daily.seed<0)return null;
+    if(todayDay&&raw.daily.day!==todayDay)return null;
+    daily={day:raw.daily.day,seed:raw.daily.seed};
+  }
+  const intList=(arr,max)=>Array.isArray(arr)?arr.filter(v=>Number.isSafeInteger(v)&&v>=0).slice(-max):[];
+  const keyList=(arr,max)=>Array.isArray(arr)?arr.filter(v=>typeof v==='string'||(Number.isSafeInteger(v)&&v>=0)).slice(-max):[];
+  return {
+    v:1,seed:raw.seed>>>0,daily,position:raw.position,highest:raw.highest,time:raw.time,
+    milestone:Number.isSafeInteger(raw.milestone)&&raw.milestone>=0?raw.milestone:0,
+    recordPassed:Boolean(raw.recordPassed),
+    announced:keyList(raw.announced,80),
+    passedSpears:intList(raw.passedSpears,40),
+    visitedFigures:intList(raw.visitedFigures,20),
+    clearedGhosts:intList(raw.clearedGhosts,30)
+  };
+}
 export class SwipeGesture {
   constructor(preset='normal'){this.setSensitivity(preset);}
   setSensitivity(preset){this.sensitivity=Object.hasOwn(SWIPE_SENSITIVITY,preset)?preset:'normal';this.cancel();}
@@ -250,6 +274,40 @@ export class Game {
     const lesson=PRACTICE_LESSONS[kind];if(!lesson)return false;
     this.reset();this.layout=null;this.practice={...lesson,kind};this.minPosition=lesson.start;this.maxPosition=lesson.end;
     this.position=this.segment=this.highest=lesson.start;this.directCamera=true;return true;
+  }
+  exportRun(daily=null){
+    if(this.practice||!this.layout||this.highest<1||!['playing','paused'].includes(this.phase))return null;
+    return {
+      v:1,seed:this.layout.seed,
+      daily:daily?{day:daily.day,seed:daily.seed}:null,
+      position:this.position,highest:this.highest,time:this.time,
+      milestone:this.milestone,recordPassed:this.recordAt!==null,
+      announced:[...this.announced].slice(-60),
+      passedSpears:[...this.passedSpears].slice(-30),
+      visitedFigures:[...this.visitedFigures],
+      clearedGhosts:[...this.ghosts.entries()].filter(([,g])=>g.state==='cleared').map(([n])=>n).slice(-30)
+    };
+  }
+  restoreRun(raw,best=0,todayDay=null){
+    const data=normalizeSavedRun(raw,todayDay);
+    if(!data)return false;
+    this.fixedSeed=data.seed;
+    this.reset(data.daily?0:best);
+    this.fixedSeed=data.daily?data.daily.seed:undefined;
+    this.daily=data.daily;
+    this.position=data.position;
+    this.segment=Math.floor(data.position+1e-8);
+    this.highest=data.highest;
+    this.time=data.time;
+    this.milestone=data.milestone;
+    this.recordAt=data.recordPassed?-99:null;
+    this.announced=new Set(data.announced);
+    this.passedSpears=new Set(data.passedSpears);
+    this.visitedFigures=new Set(data.visitedFigures);
+    for(const n of data.clearedGhosts)this.ghosts.set(n,{state:'cleared',still:GHOST_STILL_TIME,since:0,clearedAt:-99});
+    this.directCamera=true;
+    this.phase='paused';
+    return true;
   }
   hazards(before=12,after=26){
     if(this.practice){

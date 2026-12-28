@@ -1,4 +1,4 @@
-import { dailyTower, Game, SwipeGesture, deathDetails, normalizeSettings, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
+import { dailyTower, Game, SwipeGesture, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
 import { footstepEnvironment, towerZone } from './geometry.mjs';
 import { Renderer, scoreCard } from './renderer.mjs';
 import { Soundscape } from './audio.mjs';
@@ -20,9 +20,31 @@ try{const value=Number(localStorage.getItem('nachtwendel-best'));best=Number.isS
 const inside=()=>!!game.practice||arrival.phase==='entered';
 const OUTDOOR_LABEL='A hooded traveller with a torch approaches a moonlit tower. Tap to enter.';
 const INDOOR_LABEL='Inside The Hollow Spire. Drag or tap right to climb, left to retreat. Release to stop.';
+const SAVE_KEY='hollow-autosave-v1';
 function dailyBestKey(day){return `hollow-daily-best-${day}`;}
 function getDailyBest(day){try{const v=Number(localStorage.getItem(dailyBestKey(day)));return Number.isSafeInteger(v)&&v>=0?v:0;}catch{return 0;}}
 function setDailyBest(day,val){try{localStorage.setItem(dailyBestKey(day),String(val));}catch{}}
+function loadSavedRun(){
+  try{
+    const raw=localStorage.getItem(SAVE_KEY);if(!raw)return null;
+    const data=normalizeSavedRun(JSON.parse(raw),dailyTower().day);
+    if(!data)localStorage.removeItem(SAVE_KEY);
+    return data;
+  }catch{return null;}
+}
+function saveActiveRun(){
+  if(arrival.phase!=='entered')return;
+  const snapshot=mainGame.exportRun(daily);
+  if(!snapshot)return;
+  try{localStorage.setItem(SAVE_KEY,JSON.stringify(snapshot));}catch{}
+}
+function clearSavedRun(){try{localStorage.removeItem(SAVE_KEY);}catch{}}
+function updateContinueButton(){
+  const saved=loadSavedRun(),button=$('continue-run');
+  if(!saved){button.hidden=true;return;}
+  button.hidden=false;
+  button.textContent=saved.daily?`Continue daily · Step ${saved.highest}`:`Continue · Step ${saved.highest}`;
+}
 function message(text,duration=2.8){$('hint').textContent=text;hintUntil=game.time+duration;}
 function lessonHint(){
   if(!game.practice&&tutorial<3){
@@ -70,12 +92,29 @@ function leavePractice(){
   sound.setScene(arrival.phase==='entered'?'tower':'outside');sound.setPaused(true);$('hint').textContent='';hintUntil=game.time;updateSound();
   $('score').textContent=inside()?`${game.highest} ${game.highest===1?'step':'steps'}`:'Outside the tower.';
 }
-function retry(){if(game.practice)startPractice(game.practice.kind);else startRun();}
+function retry(){if(game.practice)startPractice(game.practice.kind);else{clearSavedRun();startRun();}}
 function startApproach(){
-  endDragging();game=mainGame;
+  clearSavedRun();endDragging();game=mainGame;
   if(arrival.phase!=='title')arrival.reset();outdoor.reset();arrival.begin();game.reset(best);game.daily=daily;game.phase='ready';paused=false;finished=false;
   endDragging();hidePanels();canvas.setAttribute('aria-label',OUTDOOR_LABEL);sound.setScene('outside');sound.setPaused(false);sound.unlock();updateSound();
   $('score').textContent='Outside the tower.';$('hint').textContent='';
+}
+function resumeSavedRun(){
+  const saved=loadSavedRun();
+  if(!saved)return false;
+  endDragging();game=mainGame;daily=saved.daily;
+  if(!game.restoreRun(saved,best,dailyTower().day)){clearSavedRun();updateContinueButton();return false;}
+  arrival.phase='entered';arrival.paused=false;
+  renderer.reset();renderer.camera=game.position;
+  paused=true;finished=false;lastScore=game.highest;entryFade=0;needsPaint=false;
+  hidePanels();canvas.setAttribute('aria-label',INDOOR_LABEL);
+  sound.setScene('tower');sound.reset();sound.setPaused(true);sound.unlock();
+  updatePausePanel();
+  $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');
+  $('pause').setAttribute('aria-label','Resume game');updateSound();
+  $('score').textContent=`${game.highest} ${game.highest===1?'step':'steps'}`;$('hint').textContent='';
+  renderer.draw(game,0);
+  return true;
 }
 function startRun(fromGate=false){
   endDragging();game=mainGame;
@@ -88,7 +127,7 @@ function pause(){
   if((arrival.phase==='title'&&!game.practice)||['dead','dying','complete'].includes(game.phase))return;
   if(!paused){
     paused=true;if(inside())game.pause();else arrival.pause();endDragging();sound.setPaused(true);
-    updatePausePanel();
+    saveActiveRun();updatePausePanel();
     $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateSound();
   }else{
     paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');
@@ -118,6 +157,7 @@ function end(){
     $('restart').textContent='Repeat lesson';$('next-lesson').hidden=!success;$('leave-practice').hidden=false;$('ending-note').textContent='Practice does not affect your best.';
     $('ending').hidden=false;canvas.parentElement.classList.add('menu-open');$('hint').textContent='';sound.setPaused(true);return;
   }
+  clearSavedRun();
   const previousBest=daily?getDailyBest(daily.day):best;
   const record=game.highest>previousBest;
   if(record){
@@ -133,6 +173,7 @@ function end(){
   $('restart').textContent='Try again';$('next-lesson').hidden=true;$('leave-practice').hidden=true;$('ending-note').textContent='One tap. Another ascent.';
   $('ending').hidden=false;canvas.parentElement.classList.add('menu-open');$('hint').textContent='';sound.setPaused(true);
 }
+$('continue-run').addEventListener('click',e=>{e.stopPropagation();resumeSavedRun();});
 $('daily').addEventListener('click',e=>{e.stopPropagation();daily=dailyTower();startApproach();});
 $('share-score').addEventListener('click',async e=>{
   e.stopPropagation();
@@ -212,8 +253,9 @@ window.addEventListener('keydown',e=>{
   if(key==='arrowright'||key==='d')request(1);
   if(key==='arrowleft'||key==='a')request(-1);
 });
-window.addEventListener('blur',()=>{if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();});
+window.addEventListener('blur',()=>{saveActiveRun();if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();});
+window.addEventListener('pagehide',saveActiveRun);
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveActiveRun();if(!paused&&arrival.phase!=='title'&&game.phase!=='dead'&&game.phase!=='dying')pause();}});
 new ResizeObserver(()=>{renderer.resize();needsPaint=true;}).observe(canvas);
 function frame(now){
   if(document.hidden){previous=now;requestAnimationFrame(frame);return;}
@@ -257,7 +299,7 @@ function frame(now){
       else if(game.time>hintUntil)$('hint').textContent=lessonHint();
       sound.ambient(game.time,game.position,game.benchRest.sleep);
     }
-    if(game.highest!==lastScore){lastScore=game.highest;$('score').textContent=game.practice?`Practice · ${game.practice.label}`:`${game.highest} ${game.highest===1?'step':'steps'}`;}
+    if(game.highest!==lastScore){lastScore=game.highest;$('score').textContent=game.practice?`Practice · ${game.practice.label}`:`${game.highest} ${game.highest===1?'step':'steps'}`;if(!game.practice)saveActiveRun();}
     if((game.phase==='dead'||game.phase==='complete')&&!finished)end();
     if(!paused||needsPaint){renderer.draw(game,dt);needsPaint=false;}
     if(entryFade>0){outdoor.veil(entryFade/.5);if(!paused)entryFade=Math.max(0,entryFade-dt);}
@@ -266,5 +308,5 @@ function frame(now){
   }
   requestAnimationFrame(frame);
 }
-sound.unlock();updateSound();updateSettings();requestAnimationFrame(frame);
+sound.unlock();updateSound();updateSettings();updateContinueButton();requestAnimationFrame(frame);
 if('serviceWorker' in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('./sw.js').catch(()=>{});

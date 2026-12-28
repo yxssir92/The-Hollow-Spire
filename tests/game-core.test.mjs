@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -571,4 +571,29 @@ test('the moon view and bench stay attached to one landing plane and disappear b
     assert.equal(restLandingGeometry(stop,stop-20,400).anchor.front,false);
     const features=wallFeaturesAround(stop,7,11);assert.deepEqual(features,[{n:stop+2,kind:'rest',stop}]);
   }
+});
+
+test('run autosave round-trips seed, progress and cleared ghosts safely while expiring old daily saves',()=>{
+  const g=new Game({seed:4242});g.reset(10);
+  assert.equal(g.exportRun(),null,'step 0 is not saved');
+  g.dragBy(4);g.endDrag();g.tick(.2);
+  g.ghosts.set(25,{state:'cleared',still:GHOST_STILL_TIME,since:0,clearedAt:.1});
+  g.visitedFigures.add(200);g.passedSpears.add(12);
+  const snapshot=g.exportRun();
+  assert.ok(snapshot&&snapshot.seed===4242&&snapshot.highest===4);
+  const restored=new Game();
+  assert.equal(restored.restoreRun(snapshot,10),true);
+  assert.equal(restored.phase,'paused');
+  assert.equal(restored.layout.seed,4242);
+  assert.equal(restored.highest,4);
+  assert.equal(restored.position,snapshot.position);
+  assert.equal(restored.ghosts.get(25)?.state,'cleared');
+  assert.equal(restored.visitedFigures.has(200),true);
+  assert.equal(restored.passedSpears.has(12),true);
+  // Daily saves expire cleanly on the next UTC day, and practice/malformed saves are ignored.
+  const dailySnap=g.exportRun({day:'2026-12-28',seed:20261228});
+  assert.ok(normalizeSavedRun(dailySnap,'2026-12-28'));
+  assert.equal(normalizeSavedRun(dailySnap,'2026-12-29'),null);
+  assert.equal(normalizeSavedRun({v:1,seed:-1,position:5,highest:5,time:1}),null);
+  g.startPractice('spear');assert.equal(g.exportRun(),null);
 });

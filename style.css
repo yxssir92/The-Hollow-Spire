@@ -55,9 +55,10 @@ h2{font:normal 28px/1.1 Georgia,serif;margin:0 0 18px}
 @media(min-width:540px) and (min-height:660px){.game{width:min(100vw,480px,calc((100svh - 40px)*.6));height:calc(100svh - 40px);max-height:900px;border:1px solid var(--light);border-radius:28px}}
 @media(max-height:620px){.invitation{padding-top:6px}.intro #listen{margin-top:4px}.title{width:53%;right:8%}.intro small{display:none}.panel{padding:20px}}
 
+#continue-run{display:block;margin:0 auto 10px;background:var(--light);color:var(--dark);box-shadow:0 0 0 3px #10100f,0 0 0 4px #e5e3da;font-weight:bold}
 #daily{display:block;margin:10px auto 0;padding:5px 16px;min-height:44px;background:var(--dark);font-size:10px}
 #save-card{display:block;color:var(--light);padding:12px;margin-top:10px;border:1px dashed var(--light);font-size:10px;text-decoration:none}
 #card-preview{display:block;width:100%;max-width:168px;height:auto;margin:10px auto 0;border:1px solid var(--light);image-rendering:pixelated}
 #share-status{font-size:10px;margin:10px 0 0}
 #share-status:empty{display:none}
-@media(max-height:700px){.invitation{padding-top:5px;padding-bottom:8px}#daily{margin-top:5px}.intro button{padding:7px 14px}.intro small{margin-top:4px}#listen{margin:2px auto}}
+@media(max-height:700px){.invitation{padding-top:5px;padding-bottom:8px}#continue-run{margin-bottom:6px}#daily{margin-top:5px}.intro button{padding:7px 14px}.intro small{margin-top:4px}#listen{margin:2px auto}}
