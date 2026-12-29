@@ -795,16 +795,16 @@ export class Renderer {
       return gap>0&&gap<1.6&&hazardState(kind,n,game.time,game.layout).active;
     });
     const fall=deathPose(game.death,game.deathAge,reduced);
-    const options={x:p.x+fall.x,y:p.y+fall.y,deathState:game.death?fall:null,motion:game.visualMotion,distance:game.gaitDistance,
+    const options={x:p.x+fall.x,y:p.y+fall.y,skin:game.skin||'traveller',deathState:game.death?fall:null,motion:game.visualMotion,distance:game.gaitDistance,
       climbing:!game.resting,seat:rest.seat,sleep:rest.sleep,time:game.time,edge,idleAge:game.death?0:game.idleAge,
       torchWind:torchWind(game.position,game.time,this.features),emotion:game.death?'scared':game.emotion,
       speed:game.movementSpeed,cloakSway:this.cloak.update(game.time,game.movementSpeed,reduced),reduced};
     options.pose=this.gait.smooth(boyPose(options),options);
     return options;
   }
-  shadow({x,y,pose,reduced,time,cloakSway=0,torchWind=0,deathState=null,seat=0}){
+  shadow({x,y,pose,skin='traveller',reduced,time,cloakSway=0,torchWind=0,deathState=null,seat=0}){
     const g=this.g;
-    // Cast an animated hood, cloak, torch-arm, back-arm and stepping-leg shadow onto the masonry behind the traveller.
+    // Cast an animated hood/hat, cloak, torch-arm, back-arm and stepping-leg shadow onto the masonry behind the traveller.
     const flicker=reduced?0:Math.sin(time*6)*1.4+Math.sin(time*11)*.7;
     const sway=reduced?0:Math.max(-2,Math.min(8,cloakSway));
     const hem=pose.hem+Math.round(sway)+(deathState?.hem||0);
@@ -817,9 +817,12 @@ export class Renderer {
     if(deathState?.tilt){g.translate(0,-24);g.rotate(deathState.tilt);g.translate(0,24);}
     else if(pose.torsoTilt){g.translate(0,-22);g.rotate(pose.torsoTilt);g.translate(0,22);}
     g.globalAlpha=.56*(.45+.55*dim);
-    // Upper hood, trailing cloak, swinging rear arm and raised torch arm silhouette.
+    // Upper hood/hat, trailing cloak, swinging rear arm and raised torch arm silhouette.
     const hoodX=Math.round((pose.hood-1)*.4);
-    const body=[[-9,-54+nod],[-1,-65+nod],[8+hoodX,-60+nod],[12+hoodX,-47+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
+    const hatTop=skin==='stargazer'?-74:skin==='pilgrim'?-71:skin==='knight'?-68:-65;
+    const brimL=skin==='pilgrim'?-18:skin==='stargazer'?-14:-9;
+    const brimR=skin==='pilgrim'?17:skin==='stargazer'?14:12+hoodX;
+    const body=[[brimL,-54+nod],[-1+hoodX,hatTop+nod],[8+hoodX,-60+nod],[brimR,-49+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
     if(!deathState?.dropTorch)body.push([-16+armShift,-36+pose.arm],[-19+armShift,-44+pose.arm],[-11+armShift,-42+pose.arm]);
     body.push([-7,-41+nod]);
     poly(g,body,'#080808');
@@ -1060,7 +1063,7 @@ export function scoreCard(world,score,info=''){
   g.drawImage(world,sx,sy,srcCropW,srcCropH,vx+Math.round((vw-drawW)/2),vy+Math.round((vh-drawH)/2),drawW,drawH);
   g.strokeStyle=LIGHT;g.lineWidth=2;g.strokeRect(vx,vy,vw,vh);
   // Small standing traveller silhouette anchored on the right of the card footer.
-  g.save();g.translate(402,590);g.scale(2,2);drawBoy(g,{x:0,y:0,time:0,reduced:true},LIGHT,DARK);g.restore();
+  g.save();g.translate(402,590);g.scale(2,2);drawBoy(g,{x:0,y:0,skin:opts.skin||'traveller',time:0,reduced:true},LIGHT,DARK);g.restore();
   const stepText=`${score} ${score===1?'STEP':'STEPS'}`;
   const stepScale=stepText.length>11?3:4;
   centered(stepText,482,stepScale);

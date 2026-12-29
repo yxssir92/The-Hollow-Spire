@@ -87,7 +87,7 @@ export class Outdoor {
     const topPx=parseFloat(getComputedStyle(document.getElementById('pause')).top)||7;
     this.safeTop=Math.max(0,topPx-7)*W/this.canvas.getBoundingClientRect().width;
   }
-  draw(arrival){
+  draw(arrival,skin='traveller'){
     if(this.scene.width!==this.canvas.width||this.scene.height!==this.canvas.height)this.resize();
     const g=this.g,W=this.scene.width,H=this.scene.height,t=this.reduced.matches?0:arrival.time,ground=Math.round(H*.775),horizon=Math.round(H*.55),my=Math.round(H*.345);
     g.drawImage(this.skyBg,0,0);
@@ -149,7 +149,7 @@ export class Outdoor {
     if(!gate||age<.49){
       const x=205-arrival.progress*153-(gate?Math.min(1,age/.45)*9:0);
       out.save();if(gate){out.beginPath();out.rect(26,ground-75,214,80);out.clip();}
-      const opts={x,y:ground,step:Math.floor(arrival.position),motion:arrival.visualMotion,distance:arrival.walkDistance,climbing:false,time:t,idleAge:arrival.phase==='title'?arrival.time:0,torchWind:.65+.2*Math.sin(t*.8),speed:arrival.movementSpeed,cloakSway:this.cloak.update(arrival.time,arrival.movementSpeed,this.reduced.matches),emotion:'shy',reduced:this.reduced.matches};
+      const opts={x,y:ground,skin,step:Math.floor(arrival.position),motion:arrival.visualMotion,distance:arrival.walkDistance,climbing:false,time:t,idleAge:arrival.phase==='title'?arrival.time:0,torchWind:.65+.2*Math.sin(t*.8),speed:arrival.movementSpeed,cloakSway:this.cloak.update(arrival.time,arrival.movementSpeed,this.reduced.matches),emotion:'shy',reduced:this.reduced.matches};
       opts.pose=this.gait.smooth(boyPose(opts),opts);
       drawBoy(out,opts,PAPER,INK);out.restore();
     }

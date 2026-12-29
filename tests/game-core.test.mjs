@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -631,4 +631,17 @@ test('frame pacer caps 120Hz to steady 60fps, throttles title to 30fps and stops
   const s=new Soundscape();let suspended=0;
   s.context={state:'running',suspend(){suspended++;return Promise.resolve();}};
   s.suspend();assert.equal(suspended,1);
+});
+
+test('skins unlock cleanly at personal-best milestones and fall back safely when locked or invalid',()=>{
+  assert.equal(SKINS.length,6);
+  assert.deepEqual(SKINS.map(s=>s.unlock),[0,200,500,1000,2000,5000]);
+  assert.equal(isSkinUnlocked('traveller',0),true);
+  assert.equal(isSkinUnlocked('pilgrim',199),false);
+  assert.equal(isSkinUnlocked('pilgrim',200),true);
+  assert.equal(normalizeSkin('knight',499),'traveller');
+  assert.equal(normalizeSkin('knight',500),'knight');
+  assert.equal(normalizeSkin('unknown',5000),'traveller');
+  assert.deepEqual(newlyUnlockedSkins(150,550).map(s=>s.id),['pilgrim','knight']);
+  assert.deepEqual(newlyUnlockedSkins(550,550),[]);
 });

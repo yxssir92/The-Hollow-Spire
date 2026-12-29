@@ -21,7 +21,7 @@
     <div id="hint" class="hint" aria-live="polite"></div>
     <section id="intro" class="intro" aria-label="Start game">
       <h1 class="title"><span class="sr-only">The Hollow Spire</span><canvas id="logo" width="146" height="70" aria-hidden="true"></canvas></h1>
-      <div class="invitation"><button id="continue-run" hidden>Continue</button><button id="start">Tap anywhere to enter</button><button id="daily">Daily tower</button><button id="listen" aria-pressed="false">Sound off</button><small>Inside: right to climb · left to retreat</small></div>
+      <div class="invitation"><button id="continue-run" hidden>Continue</button><button id="start">Tap anywhere to enter</button><div class="intro-row"><button id="daily">Daily tower</button><button id="skins-intro">Cloaks</button></div><button id="listen" aria-pressed="false">Sound off</button><small>Inside: right to climb · left to retreat</small></div>
     </section>
     <section id="menu" class="modal" hidden aria-label="Paused">
       <div class="panel"><h2>Catch your breath.</h2><p id="pause-score"></p><button id="resume">Continue</button>
@@ -35,7 +35,7 @@
           <label class="volume" for="effects-volume"><span>Effects <output id="effects-level" for="effects-volume">100%</output></span><input id="effects-volume" type="range" min="0" max="100" step="5" value="100"></label>
           <small class="settings-note">Effects include footsteps, traps and wind.</small>
         </details>
-        <button id="sound">Sound off</button><button id="practice-open">Practice</button><button id="new">New run</button>
+        <button id="sound">Sound off</button><button id="skins-menu">Cloaks</button><button id="practice-open">Practice</button><button id="new">New run</button>
       </div>
     </section>
     <section id="practice-picker" class="modal" hidden aria-label="Practice lessons">
@@ -44,8 +44,16 @@
         <small>Practice does not affect your best.</small>
       </div>
     </section>
+    <section id="skin-picker" class="modal" hidden aria-label="Choose cloak">
+      <div class="panel skin-panel"><h2>Cloaks.</h2><p id="skin-summary"></p>
+        <div class="skin-stage"><canvas id="skin-preview" width="84" height="84" aria-hidden="true"></canvas></div>
+        <p id="skin-name" class="skin-name"></p><p id="skin-note" class="skin-note"></p>
+        <div id="skin-grid" class="skin-grid"></div>
+        <button id="skin-back">Back</button>
+      </div>
+    </section>
     <section id="ending" class="modal" hidden aria-label="Run ended">
-      <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="reflection"></p><p id="advice"></p><button id="restart">Try again</button><button id="share-score">Share score</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><small id="ending-note">One tap. Another ascent.</small></div>
+      <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="skin-unlock" class="skin-unlock" hidden></p><p id="reflection"></p><p id="advice"></p><button id="restart">Try again</button><button id="share-score">Share score</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><small id="ending-note">One tap. Another ascent.</small></div>
     </section>
   </main>
   <script type="module" src="game.js"></script>

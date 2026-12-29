@@ -1,9 +1,10 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=207721180613';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=207721180613';
-import { Renderer, scoreCard } from './renderer.mjs?v=207721180613';
-import { Soundscape } from './audio.mjs?v=207721180613';
-import { Arrival } from './arrival.mjs?v=207721180613';
-import { Outdoor } from './outdoor.mjs?v=207721180613';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=a7d4ab3b3c38';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=a7d4ab3b3c38';
+import { drawBoy } from './boy.mjs?v=a7d4ab3b3c38';
+import { Renderer, scoreCard } from './renderer.mjs?v=a7d4ab3b3c38';
+import { Soundscape } from './audio.mjs?v=a7d4ab3b3c38';
+import { Arrival } from './arrival.mjs?v=a7d4ab3b3c38';
+import { Outdoor } from './outdoor.mjs?v=a7d4ab3b3c38';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
@@ -17,6 +18,10 @@ try{settings=normalizeSettings(JSON.parse(localStorage.getItem('nachtwendel-sett
 gesture.setSensitivity(settings.swipeSensitivity);sound.setVolumes(settings.musicVolume,settings.effectsVolume);
 sound.setScene('outside');
 try{const value=Number(localStorage.getItem('nachtwendel-best'));best=Number.isSafeInteger(value)&&value>=0?value:0;}catch{}
+const SKIN_KEY='hollow-skin-v1';
+let selectedSkin='traveller',previewSkin='traveller',skinReturnTo='intro';
+try{selectedSkin=normalizeSkin(localStorage.getItem(SKIN_KEY),best);}catch{}
+previewSkin=selectedSkin;mainGame.skin=lessonGame.skin=selectedSkin;
 const inside=()=>!!game.practice||arrival.phase==='entered';
 function loopState(){
   return {
@@ -99,7 +104,55 @@ function updateSettings(){
 }
 function saveSettings(){try{localStorage.setItem('nachtwendel-settings',JSON.stringify(settings));}catch{}}
 function endDragging(){gesture.cancel();pointer=null;game.endDrag();arrival.endDrag();}
-function hidePanels(){for(const id of ['intro','menu','ending','practice-picker'])$(id).hidden=true;canvas.parentElement.classList.remove('menu-open');$('pause').hidden=false;$('pause').disabled=false;$('pause').setAttribute('aria-label','Pause game');}
+function hidePanels(){for(const id of ['intro','menu','ending','practice-picker','skin-picker'])$(id).hidden=true;canvas.parentElement.classList.remove('menu-open');$('pause').hidden=false;$('pause').disabled=false;$('pause').setAttribute('aria-label','Pause game');}
+function drawSkinPreview(skinId){
+  const el=$('skin-preview'),ctx=el.getContext('2d');
+  ctx.imageSmoothingEnabled=false;
+  ctx.fillStyle='#10100f';ctx.fillRect(0,0,el.width,el.height);
+  ctx.fillStyle='#3a3a37';ctx.fillRect(16,74,56,1);ctx.fillRect(16,67,25,1);ctx.fillRect(41,67,1,7);
+  drawBoy(ctx,{x:48,y:74,skin:skinId,motion:{from:0,to:1,elapsed:.11,duration:.22},distance:.5,speed:7,climbing:true,time:0,reduced:true},'#e5e3da','#10100f');
+}
+function renderSkinPicker(){
+  const unlockedCount=SKINS.filter(s=>isSkinUnlocked(s.id,best)).length;
+  $('skin-summary').textContent=`${unlockedCount} of ${SKINS.length} unlocked · Best ${best}`;
+  const shown=SKINS.find(s=>s.id===previewSkin)||SKINS[0];
+  const shownUnlocked=isSkinUnlocked(shown.id,best);
+  drawSkinPreview(shown.id);
+  $('skin-name').textContent=shown.name;
+  $('skin-note').textContent=shownUnlocked?shown.note:`Reach ${shown.unlock} steps to unlock · ${shown.note}`;
+  const grid=$('skin-grid');grid.textContent='';
+  for(const skin of SKINS){
+    const unlocked=isSkinUnlocked(skin.id,best),active=skin.id===selectedSkin,btn=document.createElement('button');
+    btn.type='button';btn.dataset.skin=skin.id;
+    btn.className='skin-option'+(active?' active':'')+(unlocked?'':' locked')+(skin.id===previewSkin?' previewing':'');
+    const title=document.createElement('span');title.textContent=skin.name;
+    const meta=document.createElement('span');meta.className='skin-meta';
+    meta.textContent=active?'Equipped':unlocked?'Unlocked':`${skin.unlock} steps`;
+    btn.append(title,meta);
+    btn.addEventListener('click',e=>{
+      e.stopPropagation();previewSkin=skin.id;haptic('selection');
+      if(unlocked){
+        selectedSkin=skin.id;mainGame.skin=lessonGame.skin=selectedSkin;
+        try{localStorage.setItem(SKIN_KEY,selectedSkin);}catch{}
+        if(inside())renderer.draw(game,0);else outdoor.draw(arrival,selectedSkin);
+      }
+      renderSkinPicker();
+    });
+    grid.append(btn);
+  }
+}
+function openSkins(from){
+  skinReturnTo=from;previewSkin=selectedSkin;
+  $(from).hidden=true;$('skin-picker').hidden=false;$('pause').disabled=true;
+  canvas.parentElement.classList.add('menu-open');
+  renderSkinPicker();haptic('selection');
+}
+function closeSkins(){
+  $('skin-picker').hidden=true;
+  $(skinReturnTo).hidden=false;
+  if(skinReturnTo==='intro')canvas.parentElement.classList.remove('menu-open');
+  haptic('selection');
+}
 function updatePausePanel(){
   const prefix=daily?`Daily · ${daily.day} UTC · `:'';
   $('pause-score').textContent=game.practice?`Practice · ${game.practice.label}`:inside()?`${prefix}${game.highest} ${game.highest===1?'step':'steps'} · Best ${daily?getDailyBest(daily.day):best}`:'At the moonlit threshold.';
@@ -115,7 +168,7 @@ function leavePractice(){
   if(!game.practice)return;
   endDragging();game=mainGame;renderer.reset();renderer.camera=game.position;lastScore=-1;finished=false;paused=true;needsPaint=false;
   hidePanels();updatePausePanel();$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');
-  if(inside())renderer.draw(game,0);else outdoor.draw(arrival);
+  if(inside())renderer.draw(game,0);else outdoor.draw(arrival,selectedSkin);
   stopLoop();
   sound.setScene(arrival.phase==='entered'?'tower':'outside');sound.setPaused(true);$('hint').textContent='';hintUntil=game.time;updateSound();
   $('score').textContent=inside()?`${game.highest} ${game.highest===1?'step':'steps'}`:'Outside the tower.';
@@ -154,6 +207,7 @@ function startRun(fromGate=false){
   wake(true);
 }
 function pause(){
+  if(!$('skin-picker').hidden){closeSkins();return;}
   if(!$('practice-picker').hidden){$('practice-picker').hidden=true;$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;return;}
   if((arrival.phase==='title'&&!game.practice)||['dead','dying','complete'].includes(game.phase))return;
   if(!paused){
@@ -178,7 +232,7 @@ function command(input){
   if(inside()&&game.phase==='playing')game.dragBy(input.delta,input.speed);
 }
 function end(){
-  $('share-score').hidden=!!game.practice;$('save-card').hidden=true;$('card-preview').hidden=true;$('share-status').textContent='';
+  $('share-score').hidden=!!game.practice;$('save-card').hidden=true;$('card-preview').hidden=true;$('share-status').textContent='';$('skin-unlock').hidden=true;
   finished=true;$('pause').hidden=true;$('pause').disabled=true;endDragging();
   if(game.practice){
     const success=game.phase==='complete';
@@ -192,14 +246,22 @@ function end(){
   clearSavedRun();
   const previousBest=daily?getDailyBest(daily.day):best;
   const record=game.highest>previousBest;
+  let unlocked=[];
   if(record){
     if(daily)setDailyBest(daily.day,game.highest);
-    else{best=game.highest;try{localStorage.setItem('nachtwendel-best',String(best));}catch{}}
+    else{
+      unlocked=newlyUnlockedSkins(best,game.highest);
+      best=game.highest;try{localStorage.setItem('nachtwendel-best',String(best));}catch{}
+    }
   }
   const details=deathDetails(game.death);
   $('cause').textContent=details.title;
   $('result').textContent=`${game.highest} ${game.highest===1?'step':'steps'}.`;
   $('best').textContent=daily?`Daily tower · ${daily.day} UTC · Best ${Math.max(previousBest,game.highest)}`:record?`New best: ${best}`:`Best: ${best}`;
+  if(unlocked.length){
+    $('skin-unlock').textContent=`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`;
+    $('skin-unlock').hidden=false;
+  }
   $('reflection').hidden=false;$('reflection').textContent=runReflection(game.highest,previousBest);
   $('advice').textContent=details.advice;
   $('restart').textContent='Try again';$('next-lesson').hidden=true;$('leave-practice').hidden=true;$('ending-note').textContent='One tap. Another ascent.';
@@ -207,13 +269,17 @@ function end(){
 }
 $('continue-run').addEventListener('click',e=>{e.stopPropagation();resumeSavedRun();});
 $('daily').addEventListener('click',e=>{e.stopPropagation();daily=dailyTower();startApproach();});
+$('skins-intro').addEventListener('click',e=>{e.stopPropagation();openSkins('intro');});
+$('skins-menu').addEventListener('click',e=>{e.stopPropagation();openSkins('menu');});
+$('skin-back').addEventListener('click',e=>{e.stopPropagation();closeSkins();});
+$('skin-picker').addEventListener('click',e=>e.stopPropagation());
 $('share-score').addEventListener('click',async e=>{
   e.stopPropagation();
   const button=e.currentTarget;button.disabled=true;
   try{
     const details=deathDetails(game.death),zone=towerZone(game.highest);
     const label=daily?`DAILY ${daily.day} UTC`:`BEST ${best} · THE HOLLOW SPIRE`;
-    const card=scoreCard(canvas,game.highest,{label,cause:details.title,region:zone.name});
+    const card=scoreCard(canvas,game.highest,{label,cause:details.title,region:zone.name,skin:selectedSkin});
     const shareBridge=nativeBridge()?.shareCard;
     if(shareBridge){
       const dataUrl=card.toDataURL('image/png');
@@ -260,7 +326,7 @@ for(const channel of ['music','effects']){
 }
 $('ending').addEventListener('click',retry);
 canvas.addEventListener('pointerdown',e=>{
-  if(pointer!==null||paused||game.phase==='dying'||(!game.practice&&arrival.phase==='gate'))return;
+  if(pointer!==null||paused||!$('skin-picker').hidden||game.phase==='dying'||(!game.practice&&arrival.phase==='gate'))return;
   e.preventDefault();sound.unlock();updateSound();
   if(arrival.phase==='title'&&!game.practice){daily=null;startApproach();return;}
   if(!inside())return;
@@ -287,7 +353,7 @@ window.addEventListener('keydown',e=>{
   if(['arrowright','arrowleft','d','a',' ','escape','enter'].includes(key))e.preventDefault();
   if(e.repeat)return;
   if(key===' '||key==='escape'){pause();return;}
-  if(key==='enter'&&arrival.phase==='title'&&!game.practice){daily=null;startApproach();return;}
+  if(key==='enter'&&arrival.phase==='title'&&!game.practice&&$('skin-picker').hidden){daily=null;startApproach();return;}
   if(key==='enter'&&(game.phase==='dead'||game.phase==='complete')){retry();return;}
   if(key==='arrowright'||key==='d')request(1);
   if(key==='arrowleft'||key==='a')request(-1);
@@ -367,7 +433,7 @@ function frame(now){
     if(entryFade>0){outdoor.veil(entryFade/.5);if(!paused)entryFade=Math.max(0,entryFade-dt);}
   }else{
     if(!paused)sound.outdoors(arrival.time);
-    outdoor.draw(arrival);needsPaint=false;
+    outdoor.draw(arrival,selectedSkin);needsPaint=false;
   }
   if(shouldKeepRunning(loopState()))rafId=requestAnimationFrame(frame);
   else pacer.reset();

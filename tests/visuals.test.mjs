@@ -91,3 +91,20 @@ test('climbing, retreating, arm swing and gait settle behave cleanly across dire
   assert.deepEqual(settled.far.foot,idle.far.foot);
   assert.deepEqual(blend.smooth(idle,{time:1.35,motion:null,reduced:true}).far.foot,idle.far.foot);
 });
+test('all six skins render cleanly in both live and flat shadow modes without errors',()=>{
+  const prev=globalThis.document;
+  const tile={width:4,height:4,getContext(){return {fillStyle:'',fillRect(){}};}};
+  globalThis.document={createElement:()=>tile};
+  try{
+    const counts=new Map();
+    for(const skin of ['traveller','pilgrim','knight','mask','stargazer','shade']){
+      let rects=0;
+      const ctx={fillStyle:'',save(){},restore(){},translate(){},rotate(){},scale(){},createPattern:()=>'pat',fillRect(){rects++;}};
+      drawBoy(ctx,{x:100,y:200,skin,motion:{from:0,to:1,elapsed:.11,duration:.22},distance:.5,speed:8,time:1.2});
+      drawBoy(ctx,{x:100,y:200,skin,flat:true,time:1.2});
+      assert.ok(rects>60,`skin ${skin} drew ${rects} rects`);
+      counts.set(skin,rects);
+    }
+    assert.ok(new Set(counts.values()).size>=4,'skins have distinct geometry');
+  }finally{globalThis.document=prev;}
+});

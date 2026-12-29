@@ -1,4 +1,4 @@
-import { STEP_TIME } from './game-core.mjs?v=207721180613';
+import { STEP_TIME } from './game-core.mjs?v=a7d4ab3b3c38';
 const TAU=Math.PI*2;
 // Decorative spring only: locomotion never waits for the fabric to settle.
 export class CloakSway {
@@ -160,12 +160,17 @@ function segment(g,a,b,width,color){
 const textures=new WeakMap();
 function weave(g,light,dark){
   if(!textures.has(g)){
-    const make=sparse=>{
-      const tile=document.createElement('canvas');tile.width=tile.height=4;const c=tile.getContext('2d');c.fillStyle=dark;c.fillRect(0,0,4,4);c.fillStyle=light;
-      for(let y=0;y<4;y++)for(let x=0;x<4;x++)if(sparse?(x+y*3)%4===0:(x+y*3)%4!==0)c.fillRect(x,y,1,1);
+    const make=(size,fn)=>{
+      const tile=document.createElement('canvas');tile.width=tile.height=size;const c=tile.getContext('2d');c.fillStyle=dark;c.fillRect(0,0,size,size);c.fillStyle=light;
+      for(let y=0;y<size;y++)for(let x=0;x<size;x++)if(fn(x,y))c.fillRect(x,y,1,1);
       return g.createPattern(tile,'repeat');
     };
-    textures.set(g,{tunic:make(false),cape:make(true)});
+    textures.set(g,{
+      tunic:make(4,(x,y)=>(x+y*3)%4!==0),
+      cape:make(4,(x,y)=>(x+y*3)%4===0),
+      stars:make(8,(x,y)=>(x===1&&y===2)||(x===5&&y===6)||(x===6&&y===1)),
+      ghost:make(4,(x,y)=>(x+y)%4===0&&y%2===0)
+    });
   }
   return textures.get(g);
 }
@@ -174,20 +179,32 @@ function drawBoot(g,f,pitch,front,light,dark){
   shape(g,[[f.x-2,f.y-4+heelDy],[f.x+right,f.y-3+heelDy],[f.x+right,f.y+heelDy],[f.x-5,f.y+toeDy],[f.x-5,f.y-2+toeDy]],light);
   shape(g,[[f.x-1,f.y-3+heelDy],[f.x+right-1,f.y-2+heelDy],[f.x+right-1,f.y+(front?0:-1)+heelDy],[f.x-4,f.y+(front?0:-1)+toeDy],[f.x-3,f.y-1+toeDy]],dark);
 }
-function rearLeg(g,p,cloth,light,dark){
+function rearLeg(g,p,cloth,light,dark,skin='traveller'){
   // Slight three-quarter separation reveals the second limb. Draw it first so
   // the near leg and coat still overlap it naturally when the feet cross.
   const leg=p.far;
+  if(skin==='shade'){
+    segment(g,leg.hip,leg.knee,5,light);segment(g,leg.hip,leg.knee,3,dark);
+    segment(g,leg.knee,leg.ankle,3,dark);
+    return;
+  }
   segment(g,leg.hip,leg.knee,5,light);segment(g,leg.hip,leg.knee,3,cloth);
   segment(g,leg.knee,leg.ankle,4,light);segment(g,leg.knee,leg.ankle,2,dark);
   drawBoot(g,leg.foot,leg.pitch||0,false,light,dark);
 }
-function frontLeg(g,p,cloth,light,dark){
+function frontLeg(g,p,cloth,light,dark,skin='traveller'){
   const leg=p.near;
+  if(skin==='shade'){
+    segment(g,leg.hip,leg.knee,6,light);segment(g,leg.hip,leg.knee,4,dark);
+    segment(g,leg.knee,{x:leg.foot.x,y:leg.foot.y-2},4,cloth);
+    return;
+  }
   segment(g,leg.hip,leg.knee,7,dark);segment(g,leg.hip,leg.knee,5,cloth);
   // One tall boot and a small knee pad establish the foreground leg clearly.
   segment(g,leg.knee,leg.ankle,6,light);segment(g,leg.knee,leg.ankle,4,dark);
-  const k=leg.knee;shape(g,[[k.x-2,k.y-2],[k.x+1,k.y-2],[k.x+2,k.y+1],[k.x-1,k.y+2],[k.x-3,k.y]],light);
+  const k=leg.knee;
+  if(skin==='knight')shape(g,[[k.x-3,k.y-3],[k.x+2,k.y-3],[k.x+3,k.y+1],[k.x-1,k.y+3],[k.x-4,k.y]],light);
+  else shape(g,[[k.x-2,k.y-2],[k.x+1,k.y-2],[k.x+2,k.y+1],[k.x-1,k.y+2],[k.x-3,k.y]],light);
   drawBoot(g,leg.foot,leg.pitch||0,true,light,dark);
 }
 export function deathPose(cause,age,reduced=false){
@@ -249,11 +266,20 @@ function deathLegs(p,d){
   return p;
 }
 export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
-  const {x,y,time=0,emotion='shy',reduced=false}=options,d=reduced?null:options.deathState,p=deathLegs(options.pose??boyPose(options),d),fabric=options.flat?{tunic:light,cape:dark}:weave(g,light,dark);
+  const {x,y,time=0,emotion='shy',reduced=false}=options,skin=options.skin||'traveller',d=reduced?null:options.deathState,p=deathLegs(options.pose??boyPose(options),d);
+  const fabric=options.flat?{tunic:light,cape:dark,stars:dark,ghost:dark}:weave(g,light,dark);
+  const darkGarb=skin==='knight'||skin==='mask'||skin==='shade';
   const eye=d?.eye??p.eye,mouth=d?.mouth??p.mouth,crouch=p.crouch+(d?.crouch||0);
   g.save();g.translate(Math.round(x),Math.round(y)+p.seatDrop);
   if(d?.tilt){g.translate(0,-24);g.rotate(d.tilt);g.translate(0,24);}
-  rearLeg(g,p,fabric.cape,light,dark);frontLeg(g,p,fabric.tunic,light,dark);
+  rearLeg(g,p,fabric.cape,light,dark,skin);frontLeg(g,p,skin==='shade'?fabric.ghost:fabric.tunic,light,dark,skin);
+  if(skin==='shade'&&!options.flat&&!reduced){
+    g.fillStyle=light;
+    for(let i=0;i<5;i++){
+      const wisp=(Math.floor(time*5+i*3)%6);
+      g.fillRect(-6+i*4,-2-wisp%3,1,2);
+    }
+  }
   g.translate(p.lean+(emotion==='scared'?1:0),p.bob+crouch);
   if(!d&&p.torsoTilt){g.translate(0,-22);g.rotate(p.torsoTilt);g.translate(0,22);}
   const sway=reduced?0:Math.max(-2,Math.min(7,options.cloakSway||0));
@@ -261,73 +287,170 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   const hem=p.hem+Math.round(sway)-Math.round(gathered*3)+(d?.hem||0);
   const fold=p.bag+Math.round(sway*.35)-Math.round(gathered);
   const midWave=Math.round(sway*.65+p.bag*.6)-Math.round(gathered*1.5);
-  // Narrow, layered travelling cloak with two-point trailing wave.
-  shape(g,[[3,-40],[10,-37],[13+fold,-29],[13+midWave,-20],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
-  shape(g,[[5,-38],[9,-36],[11+fold,-29],[11+midWave,-20],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
-  shape(g,[[7,-34],[9+Math.round(fold*.3),-28],[9+Math.round(midWave*.5),-20],[12+hem,-13],[10,-15],[7,-22]],dark);
-  // A fitted tunic with a split skirt that opens subtly with leg stride.
+  // Cloak silhouette adapts per skin while keeping the two-point trailing wave.
+  if(skin==='stargazer'){
+    shape(g,[[3,-40],[11,-37],[15+fold,-27],[15+midWave,-17],[21+hem,-7],[9,-9],[5,-14],[1,-20]],light);
+    shape(g,[[5,-38],[10,-36],[13+fold,-27],[13+midWave,-17],[18+hem,-9],[10,-11],[7,-16],[3,-21]],fabric.stars);
+    shape(g,[[-10,-38],[4,-39],[12,-35],[11,-30],[3,-32],[-9,-33]],light);
+    shape(g,[[-8,-37],[3,-38],[10,-34],[9,-32],[3,-33],[-7,-34]],dark);
+  }else if(skin==='shade'){
+    shape(g,[[3,-40],[11,-37],[15+fold,-28],[13+midWave,-20],[21+hem,-10],[15+hem,-12],[14+hem,-6],[9,-12],[6,-7],[2,-16]],light);
+    shape(g,[[5,-38],[10,-36],[13+fold,-28],[11+midWave,-20],[18+hem,-11],[13+hem,-12],[12+hem,-8],[9,-13],[6,-9],[4,-17]],fabric.ghost);
+    if(!options.flat){
+      g.fillStyle=light;
+      const drift=reduced?0:Math.round(Math.sin(time*4)*1.5);
+      g.fillRect(19+hem,-14+drift,2,1);g.fillRect(22+hem,-9-drift,2,1);g.fillRect(15+hem,-4+drift,2,1);
+    }
+  }else if(skin==='knight'){
+    shape(g,[[4,-40],[12,-36],[15+fold,-26],[14+midWave,-17],[20+hem,-8],[13+hem,-10],[11,-8],[5,-15],[1,-20]],light);
+    shape(g,[[6,-38],[10,-35],[13+fold,-26],[12+midWave,-17],[17+hem,-10],[12+hem,-11],[10,-10],[6,-16],[3,-21]],dark);
+    shape(g,[[8,-33],[11+Math.round(fold*.3),-24],[14+hem,-12],[11,-13],[8,-23]],fabric.cape);
+  }else if(skin==='pilgrim'){
+    shape(g,[[2,-40],[12,-36],[15+fold,-27],[15+midWave,-18],[21+hem,-7],[10,-8],[5,-13],[1,-20]],light);
+    shape(g,[[4,-38],[10,-35],[13+fold,-27],[13+midWave,-18],[18+hem,-9],[10,-10],[7,-15],[3,-21]],fabric.cape);
+    shape(g,[[7,-34],[9+Math.round(fold*.3),-26],[12+hem,-12],[10,-14],[7,-22]],dark);
+  }else{
+    shape(g,[[3,-40],[10,-37],[13+fold,-29],[13+midWave,-20],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
+    shape(g,[[5,-38],[9,-36],[11+fold,-29],[11+midWave,-20],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
+    shape(g,[[7,-34],[9+Math.round(fold*.3),-28],[9+Math.round(midWave*.5),-20],[12+hem,-13],[10,-15],[7,-22]],dark);
+  }
+  // Fitted tunic / breastplate / robe with stride-responsive split hem.
   const strideOpen=reduced||d?0:Math.min(3,Math.max(0,Math.round((Math.abs(p.near.foot.x-p.far.foot.x)-5)*.35)));
   const frontSkirt=Math.min(0,Math.round((p.near.foot.x-2)*.2));
-  shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9+strideOpen,-15],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-10-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
-  shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-20],[-5,-16],[-8-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],fabric.tunic);
+  if(skin==='knight'){
+    shape(g,[[-9,-39],[4,-40],[9,-34],[8,-24],[9+strideOpen,-14],[3+Math.round(strideOpen*.5),-13],[-1,-16],[-5,-14],[-10-strideOpen+frontSkirt,-15],[-8,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[3,-38],[7,-33],[6,-24],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-18],[-5,-15],[-8-strideOpen+frontSkirt,-16],[-6,-25],[-9,-32]],dark);
+    g.fillStyle=light;g.fillRect(-3,-36,2,11);g.fillRect(-6,-33,8,1);
+    shape(g,[[2,-40],[11,-38],[12,-32],[5,-30],[1,-34]],light);
+    shape(g,[[3,-38],[9,-37],[10,-33],[5,-32],[3,-34]],dark);
+    g.fillStyle=light;g.fillRect(4,-36,5,1);
+  }else if(skin==='mask'){
+    shape(g,[[-9,-39],[4,-40],[8,-34],[7,-25],[10+strideOpen,-13],[2+Math.round(strideOpen*.5),-12],[-2,-15],[-6,-12],[-11-strideOpen+frontSkirt,-14],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[3,-38],[6,-33],[5,-25],[8+strideOpen,-15],[2+Math.round(strideOpen*.5),-14],[-2,-17],[-6,-14],[-9-strideOpen+frontSkirt,-15],[-5,-25],[-9,-32]],dark);
+    g.fillStyle=light;g.fillRect(-3,-37,2,21);g.fillStyle=dark;g.fillRect(-2,-35,1,17);
+  }else if(skin==='shade'){
+    shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[10+strideOpen,-14],[4,-12],[0,-17],[-4,-11],[-10-strideOpen+frontSkirt,-15],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[8+strideOpen,-15],[4,-14],[0,-19],[-4,-13],[-8-strideOpen+frontSkirt,-16],[-5,-25],[-9,-32]],dark);
+  }else{
+    shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9+strideOpen,-15],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-10-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-20],[-5,-16],[-8-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],fabric.tunic);
+  }
   // The free hand gathers the coat, warms by the torch, clutches the hood, or counter-swings naturally.
+  const sleeveFill=darkGarb?dark:fabric.tunic;
   if(d?.cover){
     const hand={x:4,y:-47},elbow={x:11,y:-36};
-    segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,fabric.tunic);
+    segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,sleeveFill);
     shape(g,[[hand.x-2,hand.y-2],[hand.x+2,hand.y-2],[hand.x+2,hand.y+2],[hand.x-2,hand.y+2]],light);
   }else if(p.rest.amount>.3&&(p.rest.kind==='coat'||p.rest.kind==='warm')){
     const hand=p.rest.kind==='warm'?{x:-19,y:-44}:{x:3,y:-37},elbow={x:8,y:-28};
-    segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,fabric.tunic);
+    segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,sleeveFill);
     shape(g,[[hand.x-2,hand.y-2],[hand.x+2,hand.y-2],[hand.x+2,hand.y+2],[hand.x-2,hand.y+2]],light);
     g.fillStyle=dark;g.fillRect(hand.x-1,hand.y-1,2,2);
   }else{
     const a=p.backArm||{shoulder:{x:5,y:-34},elbow:{x:8,y:-27},hand:{x:8,y:-20}};
-    segment(g,a.shoulder,a.elbow,5,dark);segment(g,a.shoulder,a.elbow,3,fabric.tunic);
+    segment(g,a.shoulder,a.elbow,5,dark);segment(g,a.shoulder,a.elbow,3,sleeveFill);
     segment(g,a.elbow,a.hand,5,dark);
     g.fillStyle=light;g.fillRect(a.elbow.x-1,a.elbow.y,3,2);
     shape(g,[[a.hand.x-2,a.hand.y-2],[a.hand.x+2,a.hand.y-2],[a.hand.x+2,a.hand.y+2],[a.hand.x-2,a.hand.y+2]],light);
     g.fillStyle=dark;g.fillRect(a.hand.x-1,a.hand.y-1,2,2);
   }
-  // Diagonal shoulder strap and a dark waist belt with one pale buckle.
-  shape(g,[[-7,-37],[-4,-38],[6,-29],[4,-27]],dark);
-  g.fillStyle=light;g.fillRect(-3,-33,1,2);g.fillRect(1,-30,2,1);
-  shape(g,[[-8,-25],[7,-25],[7,-21],[-8,-21]],dark);
-  g.fillStyle=light;g.fillRect(-4,-25,5,5);g.fillStyle=dark;g.fillRect(-3,-24,3,3);
-  g.fillStyle=light;g.fillRect(4,-23,2,2);g.fillRect(5,-20,1,7);
-  // Deep hood with delayed bounce follow-through and a shadowed face.
+  // Diagonal shoulder strap and dark waist belt.
+  if(skin!=='shade'){
+    if(skin!=='knight'&&skin!=='mask'){
+      shape(g,[[-7,-37],[-4,-38],[6,-29],[4,-27]],dark);
+      g.fillStyle=light;g.fillRect(-3,-33,1,2);g.fillRect(1,-30,2,1);
+    }
+    shape(g,[[-8,-25],[7,-25],[7,-21],[-8,-21]],dark);
+    g.fillStyle=light;g.fillRect(-4,-25,5,5);g.fillStyle=dark;g.fillRect(-3,-24,3,3);
+    if(skin==='stargazer'){g.fillStyle=light;g.fillRect(-2,-23,1,1);}
+    g.fillStyle=light;g.fillRect(4,-23,2,2);g.fillRect(5,-20,1,7);
+  }
+  // Headwear, face, eyes and collar/scarf with delayed bounce follow-through.
   g.save();g.translate(0,p.headNod+(p.headBob||0));
   if(p.rest.kind==='glance'&&p.rest.amount>.3){g.translate(-2,0);g.scale(-1,1);}
   if(p.rest.kind==='coat'&&p.rest.amount>.3)g.translate(0,-1);
   const hoodFold=reduced?0:Math.round((p.hood+(d?.hood||0)-1)*.35);
-  shape(g,[[-11,-41],[-13,-46],[-11,-52],[-7,-56],[-1,-58],[5+hoodFold,-55],[9+hoodFold,-49],[10,-43],[6,-38],[-2,-37]],light);
-  shape(g,[[1,-55],[5,-52],[7,-47],[8,-43],[4,-40],[0,-39],[3,-44]],fabric.tunic);
-  shape(g,[[-10,-46],[-8,-50],[-4,-53],[-1,-50],[4,-47],[3,-43],[-2,-40],[-8,-42]],dark);
-  // Mirrored, stepped white eyes.
-  g.fillStyle=light;
-  for(const [eyeX,mirror] of [[-8,false],[-2,true]]){
-    if(eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
-    for(const [dx,dy] of [[0,0],[0,1],[1,1],[1,2],[2,2]])g.fillRect(eyeX+(mirror?2-dx:dx),-49+dy,1,1);
-    if(eye==='wide')g.fillRect(eyeX,-48,3,2);
-    if(emotion==='nervous')g.fillRect(eyeX,-51,3,1);
-  }
-  // A short white dash sits in the hood's shadow, below the eyes.
-  if(mouth==='open'){
-    g.fillRect(-5,-44,3,3);g.fillStyle=dark;g.fillRect(-4,-43,1,1);
-  }else{
-    g.fillRect(-5,-43,3,1);
-    if(mouth==='sigh')g.fillRect(-12,-43,2,1);
-  }
-  // Broad scarf/cowl with a small trailing scarf tip reacting to wind and stride.
   const tail=reduced?0:Math.min(6,p.scarfTail||0)+Math.round(sway*.4);
-  shape(g,[[-11,-41],[-5,-39],[5,-40],[10,-37],[12+tail,-35],[10+Math.round(tail*.7),-32],[3,-34],[-8,-36],[-13,-38]],light);
-  shape(g,[[-10,-39],[-5,-37],[5,-38],[8+Math.round(tail*.5),-36],[1,-36],[-7,-37]],dark);
-  g.fillStyle=dark;g.fillRect(-2,-35,1,2);
+  const drawSteppedEyes=()=>{
+    g.fillStyle=light;
+    for(const [eyeX,mirror] of [[-8,false],[-2,true]]){
+      if(eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
+      for(const [dx,dy] of [[0,0],[0,1],[1,1],[1,2],[2,2]])g.fillRect(eyeX+(mirror?2-dx:dx),-49+dy,1,1);
+      if(eye==='wide')g.fillRect(eyeX,-48,3,2);
+      if(emotion==='nervous')g.fillRect(eyeX,-51,3,1);
+    }
+    if(mouth==='open'){g.fillRect(-5,-44,3,3);g.fillStyle=dark;g.fillRect(-4,-43,1,1);}
+    else{g.fillRect(-5,-43,3,1);if(mouth==='sigh')g.fillRect(-12,-43,2,1);}
+  };
+  if(skin==='pilgrim'){
+    shape(g,[[-10,-41],[-10,-50],[8,-50],[8,-41],[4,-38],[-6,-38]],dark);
+    drawSteppedEyes();
+    shape(g,[[-19,-50],[-10,-54],[10,-54],[17,-49],[15,-47],[7,-49],[-11,-49],[-18,-48]],light);
+    shape(g,[[-16,-49],[13,-48],[10,-51],[-10,-51]],dark);
+    shape(g,[[-9,-53],[-6,-62],[hoodFold,-67],[6+hoodFold,-64],[9,-53]],light);
+    shape(g,[[-7,-53],[-4,-61],[hoodFold,-64],[4+hoodFold,-62],[7,-53]],fabric.tunic);
+    g.fillStyle=dark;g.fillRect(-8,-53,16,2);
+    shape(g,[[-11,-41],[-4,-39],[6,-40],[12,-37],[13+tail,-34],[3,-33],[-9,-35],[-13,-38]],light);
+    shape(g,[[-9,-39],[-4,-37],[5,-38],[9+Math.round(tail*.5),-36],[2,-35],[-7,-37]],fabric.cape);
+  }else if(skin==='knight'){
+    shape(g,[[-10,-40],[-11,-51],[-8,-57],[-1,-60],[6,-57],[9,-50],[8,-40],[3,-38],[-6,-38]],light);
+    shape(g,[[-8,-42],[-9,-50],[-6,-55],[-1,-57],[4,-55],[7,-49],[6,-42],[2,-40],[-5,-40]],dark);
+    shape(g,[[-2,-60],[2,-64],[7+hoodFold,-62],[11+hoodFold,-58],[7,-56],[3,-58]],light);
+    shape(g,[[0,-60],[3,-62],[8+hoodFold,-59],[5,-58]],fabric.tunic);
+    g.fillStyle=light;
+    if(eye==='closed'){g.fillRect(-9,-47,10,1);}
+    else{g.fillRect(-9,-48,10,eye==='wide'?3:2);g.fillStyle=dark;g.fillRect(-5,-48,1,eye==='wide'?3:2);}
+    g.fillStyle=light;for(const vx of [-7,-5,-3])g.fillRect(vx,-44,1,2);
+    shape(g,[[-10,-40],[8,-40],[10,-36],[4,-34],[-8,-35],[-11,-37]],light);
+    shape(g,[[-8,-38],[6,-38],[7,-36],[-7,-36]],dark);
+  }else if(skin==='mask'){
+    shape(g,[[-12,-40],[-13,-50],[-9,-57],[0,-59],[9+hoodFold,-56],[12+hoodFold,-48],[11,-39],[4,-37],[-6,-37]],light);
+    shape(g,[[-10,-41],[-11,-49],[-8,-55],[0,-57],[7+hoodFold,-54],[10+hoodFold,-47],[9,-40],[3,-39],[-5,-39]],dark);
+    shape(g,[[-10,-45],[-9,-51],[-5,-55],[-1,-55],[3,-51],[4,-45],[1,-40],[-7,-40]],light);
+    g.fillStyle=dark;
+    for(const [eyeX,mirror] of [[-8,false],[-2,true]]){
+      if(eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
+      for(const [dx,dy] of [[0,0],[0,1],[1,1],[1,2],[2,2]])g.fillRect(eyeX+(mirror?2-dx:dx),-49+dy,1,1);
+      g.fillRect(eyeX+1,-48,1,eye==='wide'?3:2);
+    }
+    g.fillRect(-5,-53,1,2);
+    g.fillRect(-5,-43,mouth==='open'?3:2,mouth==='open'?2:1);
+    shape(g,[[-11,-40],[9,-39],[15+tail,-36],[12+Math.round(tail*.7),-33],[4,-35],[-9,-36]],light);
+    shape(g,[[-9,-39],[8,-38],[12+Math.round(tail*.5),-35],[4,-36],[-7,-37]],dark);
+  }else if(skin==='stargazer'){
+    shape(g,[[-10,-41],[-10,-50],[8,-50],[8,-41],[4,-38],[-6,-38]],dark);
+    drawSteppedEyes();
+    shape(g,[[-15,-50],[-8,-52],[9,-52],[14,-49],[12,-48],[-13,-48]],light);
+    shape(g,[[-8,-52],[-4,-63],[3+hoodFold,-70],[7+hoodFold,-67],[8,-52]],light);
+    shape(g,[[-6,-52],[-3,-61],[3+hoodFold,-67],[5+hoodFold,-65],[6,-52]],dark);
+    g.fillStyle=light;g.fillRect(-1,-60,3,4);g.fillStyle=dark;g.fillRect(0,-59,2,2);
+    shape(g,[[-10,-41],[8,-40],[12+tail,-36],[3,-35],[-10,-37]],light);
+    shape(g,[[-8,-39],[6,-38],[9+Math.round(tail*.5),-37],[-7,-38]],dark);
+  }else if(skin==='shade'){
+    shape(g,[[-11,-40],[-14,-47],[-11,-54],[-6,-58],[0,-60],[7+hoodFold,-56],[12+hoodFold,-50],[10,-42],[13+tail,-39],[6,-37],[-5,-37]],light);
+    shape(g,[[-10,-42],[-11,-47],[-9,-52],[-5,-56],[0,-57],[5+hoodFold,-54],[8+hoodFold,-49],[7,-42],[3,-40],[-6,-40]],dark);
+    g.fillStyle=light;
+    for(const [eyeX,mirror] of [[-8,false],[-2,true]]){
+      if(eye==='closed'){g.fillRect(eyeX,-47,3,1);continue;}
+      g.fillRect(eyeX,-49,3,eye==='wide'?4:3);
+      g.fillStyle=dark;g.fillRect(eyeX+(mirror?0:2),-49,1,1);g.fillRect(eyeX+(mirror?2:0),-47,1,1);
+      g.fillStyle=light;
+    }
+  }else{
+    shape(g,[[-11,-41],[-13,-46],[-11,-52],[-7,-56],[-1,-58],[5+hoodFold,-55],[9+hoodFold,-49],[10,-43],[6,-38],[-2,-37]],light);
+    shape(g,[[1,-55],[5,-52],[7,-47],[8,-43],[4,-40],[0,-39],[3,-44]],fabric.tunic);
+    shape(g,[[-10,-46],[-8,-50],[-4,-53],[-1,-50],[4,-47],[3,-43],[-2,-40],[-8,-42]],dark);
+    drawSteppedEyes();
+    shape(g,[[-11,-41],[-5,-39],[5,-40],[10,-37],[12+tail,-35],[10+Math.round(tail*.7),-32],[3,-34],[-8,-36],[-13,-38]],light);
+    shape(g,[[-10,-39],[-5,-37],[5,-38],[8+Math.round(tail*.5),-36],[1,-36],[-7,-37]],dark);
+    g.fillStyle=dark;g.fillRect(-2,-35,1,2);
+  }
   g.restore();
-  // Gloved hand and torch (detaches and tumbles when dropped during a fall or impact).
+  // Gloved hand and light source (detaches and tumbles when dropped during a fall or impact).
   const pull=p.pull+(d?.pull||0);
   g.translate(pull,p.arm);
   shape(g,[[-8,-37],[-12,-35],[-15,-30],[-21,-35],[-24,-33],[-22,-29],[-14,-26],[-8,-29],[-4,-34]],dark);
-  shape(g,[[-8,-36],[-11,-34],[-14,-29],[-20,-33],[-21,-30],[-14,-28],[-9,-30],[-6,-34]],fabric.tunic);
+  shape(g,[[-8,-36],[-11,-34],[-14,-29],[-20,-33],[-21,-30],[-14,-28],[-9,-30],[-6,-34]],sleeveFill);
   g.fillStyle=light;g.fillRect(-21,-34,2,4);
   shape(g,[[-26,-38],[-22,-38],[-20,-35],[-21,-31],[-25,-31],[-27,-34]],light);
   shape(g,[[-25,-37],[-22,-37],[-21,-35],[-22,-32],[-24,-32],[-26,-34]],dark);
@@ -337,13 +460,67 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     if(d.torchRot)g.rotate(d.torchRot);
     g.translate(24,40);
   }
-  g.fillStyle=dark;g.fillRect(-25,-48,3,17);g.fillStyle=light;g.fillRect(-25,-46,1,12);g.fillRect(-27,-49,7,2);
   const flame=torchPose(time,d?.fx==='pull'?1:(options.torchWind||0),reduced),bend=flame.bend;
   const fs=d?.flameScale??1;
-  if(fs>.22){
-    const fh=Math.max(4,Math.round(14*fs)),fw=Math.max(2,Math.round(4*fs));
-    shape(g,[[-25,-50],[-23-fw,-50-Math.round(fh*.3)],[-23-Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.6)],[-23+bend,-50-fh+flame.frame],[-23+Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.55)],[-23+fw,-50-Math.round(fh*.3)],[-20,-50]],light);
-    if(fs>.45)shape(g,[[-23,-51],[-25,-54],[-22+Math.round(bend*.4),-50-Math.round(fh*.55)],[-22,-53]],dark);
+  if(skin==='pilgrim'){
+    g.fillStyle=dark;g.fillRect(-25,-53,2,24);g.fillStyle=light;g.fillRect(-25,-52,1,21);
+    g.fillRect(-31,-54,8,2);g.fillRect(-31,-52,1,4);
+    const lSway=reduced?0:Math.round(Math.sin(time*4.5)*.9+Math.min(2,(options.speed||0)*.18));
+    g.save();g.translate(-31,-48);if(lSway)g.rotate(lSway*.07);g.translate(31,48);
+    g.fillStyle=light;g.fillRect(-34,-48,7,1);g.fillRect(-35,-47,9,1);g.fillRect(-35,-46,9,9);
+    g.fillStyle=dark;g.fillRect(-34,-45,7,7);
+    if(fs>.22){
+      g.fillStyle=light;g.fillRect(-33,-44,5,fs>.5?5:3);
+      g.fillStyle=dark;g.fillRect(-31,-45,1,7);
+      if(!reduced&&flame.frame!==1){g.fillStyle=light;g.fillRect(-38,-43,1,1);g.fillRect(-28,-49,1,1);}
+    }
+    g.fillStyle=light;g.fillRect(-34,-37,7,2);
+    g.restore();
+  }else if(skin==='knight'){
+    g.fillStyle=dark;g.fillRect(-25,-47,3,18);g.fillStyle=light;g.fillRect(-25,-45,1,14);
+    shape(g,[[-29,-53],[-18,-53],[-20,-47],[-27,-47]],light);
+    g.fillStyle=dark;g.fillRect(-27,-52,7,4);
+    g.fillStyle=light;g.fillRect(-26,-52,1,4);g.fillRect(-22,-52,1,4);
+    if(fs>.22){
+      const fh=Math.max(4,Math.round(12*fs));
+      shape(g,[[-28,-54],[-29,-54-Math.round(fh*.35)],[-25+Math.round(bend*.5),-54-fh+flame.frame],[-22,-54-Math.round(fh*.5)],[-20+bend,-54-fh-1+(flame.frame^1)],[-18,-54-Math.round(fh*.35)],[-19,-54]],light);
+      if(fs>.45)shape(g,[[-25,-55],[-24,-55-Math.round(fh*.4)],[-21,-55-Math.round(fh*.2)],[-22,-54]],dark);
+    }
+  }else if(skin==='mask'){
+    g.fillStyle=light;g.fillRect(-24,-46,2,18);g.fillRect(-29,-47,12,2);g.fillRect(-29,-49,1,3);g.fillRect(-18,-49,1,3);
+    g.fillRect(-30,-54,3,5);g.fillRect(-25,-57,3,10);g.fillRect(-19,-54,3,5);
+    g.fillStyle=dark;g.fillRect(-29,-53,1,4);g.fillRect(-24,-56,1,8);g.fillRect(-18,-53,1,4);
+    if(fs>.22){
+      g.fillStyle=light;
+      const f1=reduced?0:(flame.frame===0?1:0),f2=reduced?0:(flame.frame===1?1:0),f3=reduced?0:(flame.frame===2?1:0);
+      for(const [fx,fy,df] of [[-29,-55,f1],[-24,-58,f2],[-18,-55,f3]]){
+        const h=Math.max(2,Math.round((4+df)*fs));
+        g.fillRect(fx+Math.round(bend*.25),fy-h,1,h);g.fillRect(fx-1,fy-2,3,2);
+      }
+    }
+  }else if(skin==='stargazer'){
+    g.fillStyle=dark;g.fillRect(-24,-49,2,22);g.fillStyle=light;g.fillRect(-24,-48,1,20);
+    shape(g,[[-24,-49],[-29,-52],[-31,-57],[-28,-63],[-25,-61],[-28,-57],[-26,-53],[-22,-51]],light);
+    if(fs>.22){
+      const pulse=reduced?0:(flame.frame===1?1:0),armL=Math.max(2,Math.round((5+pulse)*fs));
+      g.fillStyle=light;
+      g.fillRect(-24,-57-armL,1,armL*2+1);g.fillRect(-24-armL,-57,armL*2+1,1);
+      g.fillRect(-25,-58,3,3);g.fillStyle=dark;g.fillRect(-24,-57,1,1);
+      if(!reduced){g.fillStyle=light;g.fillRect(-21+pulse,-63,1,1);g.fillRect(-27,-65+pulse,1,1);}
+    }
+  }else if(skin==='shade'){
+    if(fs>.22){
+      const bobF=reduced?0:Math.round(Math.sin(time*5)*1.5),fh=Math.max(5,Math.round(18*fs));
+      shape(g,[[-24,-43+bobF],[-28,-43-Math.round(fh*.28)+bobF],[-26+Math.round(bend*.5),-43-Math.round(fh*.65)+bobF],[-23+bend,-43-fh+flame.frame+bobF],[-20+Math.round(bend*.5),-43-Math.round(fh*.6)+bobF],[-19,-43-Math.round(fh*.25)+bobF],[-22,-43+bobF]],light);
+      if(fs>.45)shape(g,[[-24,-46+bobF],[-25,-46-Math.round(fh*.35)+bobF],[-23,-46-Math.round(fh*.6)+bobF],[-22,-46-Math.round(fh*.2)+bobF]],dark);
+    }
+  }else{
+    g.fillStyle=dark;g.fillRect(-25,-48,3,17);g.fillStyle=light;g.fillRect(-25,-46,1,12);g.fillRect(-27,-49,7,2);
+    if(fs>.22){
+      const fh=Math.max(4,Math.round(14*fs)),fw=Math.max(2,Math.round(4*fs));
+      shape(g,[[-25,-50],[-23-fw,-50-Math.round(fh*.3)],[-23-Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.6)],[-23+bend,-50-fh+flame.frame],[-23+Math.round(fw*.7)+Math.round(bend*.5),-50-Math.round(fh*.55)],[-23+fw,-50-Math.round(fh*.3)],[-20,-50]],light);
+      if(fs>.45)shape(g,[[-23,-51],[-25,-54],[-22+Math.round(bend*.4),-50-Math.round(fh*.55)],[-22,-53]],dark);
+    }
   }
   if(d?.fx==='tumble'||d?.fx==='sparks'){
     g.fillStyle=light;

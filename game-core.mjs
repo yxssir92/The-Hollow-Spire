@@ -223,6 +223,27 @@ function motionEvents(kind,n,fromTime,toTime,position,period,phases,layout=null)
 // 2.5 times the original finger travel per stair, retaining immediate tracking.
 export const DRAG_STEP_WIDTH=.2625;
 export const SWIPE_SENSITIVITY=Object.freeze({gentle:.65,normal:1,fast:1.4});
+export const SKINS=Object.freeze([
+  Object.freeze({id:'traveller',name:'Traveller',unlock:0,note:'Hood, cloak, and a steady torch.'}),
+  Object.freeze({id:'pilgrim',name:'Lantern Bearer',unlock:200,note:'Wide brim and a swinging iron lantern.'}),
+  Object.freeze({id:'knight',name:'Hollow Knight',unlock:500,note:'Visored greathelm and a caged brazier.'}),
+  Object.freeze({id:'mask',name:'The Mask',unlock:1000,note:'Porcelain mask and a three-taper candelabrum.'}),
+  Object.freeze({id:'stargazer',name:'Stargazer',unlock:2000,note:'Crescent spire hat and an astrolabe star.'}),
+  Object.freeze({id:'shade',name:'The Shade',unlock:5000,note:'Empty hood, drifting mist, and ghost-fire.'})
+]);
+export function isSkinUnlocked(id,best=0){
+  const skin=SKINS.find(s=>s.id===id);
+  const score=Number.isFinite(best)?Math.max(0,best):0;
+  return !!skin&&score>=skin.unlock;
+}
+export function normalizeSkin(id,best=0){
+  return isSkinUnlocked(id,best)?id:'traveller';
+}
+export function newlyUnlockedSkins(previousBest=0,newBest=0){
+  const prev=Number.isFinite(previousBest)?Math.max(0,previousBest):0;
+  const next=Number.isFinite(newBest)?Math.max(0,newBest):0;
+  return SKINS.filter(s=>s.unlock>prev&&s.unlock<=next);
+}
 export function normalizeSettings(value){
   const source=value&&typeof value==='object'?value:{};
   const volume=v=>Number.isFinite(v)?Math.max(0,Math.min(1,v)):1;
@@ -284,7 +305,7 @@ export class SwipeGesture {
 }
 
 export class Game {
-  constructor({seed}={}){this.fixedSeed=seed;this.reset();this.phase='ready';}
+  constructor({seed}={}){this.fixedSeed=seed;this.skin='traveller';this.reset();this.phase='ready';}
   reset(best=0) {
     this.layout=this.fixedSeed===null?null:new TowerLayout(this.fixedSeed??newRunSeed());
     this.phase='playing';this.position=0;this.segment=0;this.highest=0;this.time=0;
