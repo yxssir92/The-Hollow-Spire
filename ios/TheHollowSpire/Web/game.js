@@ -1,10 +1,10 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=a7d4ab3b3c38';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=a7d4ab3b3c38';
-import { drawBoy } from './boy.mjs?v=a7d4ab3b3c38';
-import { Renderer, scoreCard } from './renderer.mjs?v=a7d4ab3b3c38';
-import { Soundscape } from './audio.mjs?v=a7d4ab3b3c38';
-import { Arrival } from './arrival.mjs?v=a7d4ab3b3c38';
-import { Outdoor } from './outdoor.mjs?v=a7d4ab3b3c38';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=247543814c23';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=247543814c23';
+import { drawBoy } from './boy.mjs?v=247543814c23';
+import { Renderer, scoreCard } from './renderer.mjs?v=247543814c23';
+import { Soundscape } from './audio.mjs?v=247543814c23';
+import { Arrival } from './arrival.mjs?v=247543814c23';
+import { Outdoor } from './outdoor.mjs?v=247543814c23';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
@@ -90,9 +90,27 @@ function lessonHint(){
   return passed?'Keep climbing to the upper landing.':hint;
 }
 function updateSound(){
-  $('sound').textContent=sound.enabled?'Sound off':'Sound on';$('sound').setAttribute('aria-pressed',String(!sound.enabled));
-  $('listen').textContent=sound.enabled?'Sound off':'Sound on';
-  $('listen').setAttribute('aria-pressed',String(!!(sound.enabled&&sound.context)));
+  const label=sound.enabled?'Sound: On':'Sound: Off';
+  $('sound').textContent=label;$('sound').setAttribute('aria-pressed',String(sound.enabled));
+  $('listen').textContent=label;$('listen').setAttribute('aria-pressed',String(sound.enabled));
+}
+let hudShown=false,hudStepsText='',hudTagText='',hudRecordState=false;
+function updateHud(){
+  const visible=inside()&&!paused&&!finished;
+  if(visible!==hudShown){hudShown=visible;$('hud').hidden=!visible;}
+  if(!visible)return;
+  const steps=String(game.practice?Math.max(0,Math.floor(game.position)-game.practice.start):game.highest);
+  if(steps!==hudStepsText){hudStepsText=steps;$('hud-steps').textContent=steps;}
+  const record=!game.practice&&game.recordAt!==null&&game.time-game.recordAt<2.2;
+  if(record!==hudRecordState){hudRecordState=record;$('hud-counter').classList.toggle('record',record);}
+  const milestone=!game.practice&&game.milestoneAt!==null&&game.time-game.milestoneAt<2.5;
+  const tag=game.practice?'Practice':record?'New best':milestone?`✦ ${game.milestone}`:game.daily?'Daily':'';
+  if(tag!==hudTagText){
+    hudTagText=tag;
+    const el=$('hud-tag');
+    el.textContent=tag;
+    el.hidden=!tag;
+  }
 }
 function updateSettings(){
   for(const input of document.querySelectorAll('input[name="sensitivity"]'))input.checked=input.value===settings.swipeSensitivity;
@@ -104,7 +122,7 @@ function updateSettings(){
 }
 function saveSettings(){try{localStorage.setItem('nachtwendel-settings',JSON.stringify(settings));}catch{}}
 function endDragging(){gesture.cancel();pointer=null;game.endDrag();arrival.endDrag();}
-function hidePanels(){for(const id of ['intro','menu','ending','practice-picker','skin-picker'])$(id).hidden=true;canvas.parentElement.classList.remove('menu-open');$('pause').hidden=false;$('pause').disabled=false;$('pause').setAttribute('aria-label','Pause game');}
+function hidePanels(){for(const id of ['intro','menu','ending','settings-picker','practice-picker','skin-picker'])$(id).hidden=true;canvas.parentElement.classList.remove('menu-open');$('pause').hidden=false;$('pause').disabled=false;$('pause').setAttribute('aria-label','Pause game');updateHud();}
 function drawSkinPreview(skinId){
   const el=$('skin-preview'),ctx=el.getContext('2d');
   ctx.imageSmoothingEnabled=false;
@@ -167,7 +185,7 @@ function startPractice(kind){
 function leavePractice(){
   if(!game.practice)return;
   endDragging();game=mainGame;renderer.reset();renderer.camera=game.position;lastScore=-1;finished=false;paused=true;needsPaint=false;
-  hidePanels();updatePausePanel();$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');
+  hidePanels();updatePausePanel();$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateHud();
   if(inside())renderer.draw(game,0);else outdoor.draw(arrival,selectedSkin);
   stopLoop();
   sound.setScene(arrival.phase==='entered'?'tower':'outside');sound.setPaused(true);$('hint').textContent='';hintUntil=game.time;updateSound();
@@ -193,7 +211,7 @@ function resumeSavedRun(){
   sound.setScene('tower');sound.reset();sound.setPaused(true);sound.unlock();
   updatePausePanel();
   $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');
-  $('pause').setAttribute('aria-label','Resume game');updateSound();
+  $('pause').setAttribute('aria-label','Resume game');updateSound();updateHud();
   $('score').textContent=`${game.highest} ${game.highest===1?'step':'steps'}`;$('hint').textContent='';
   renderer.draw(game,0);
   stopLoop();
@@ -208,14 +226,15 @@ function startRun(fromGate=false){
 }
 function pause(){
   if(!$('skin-picker').hidden){closeSkins();return;}
-  if(!$('practice-picker').hidden){$('practice-picker').hidden=true;$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;return;}
+  if(!$('settings-picker').hidden){$('settings-picker').hidden=true;$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;haptic('selection');return;}
+  if(!$('practice-picker').hidden){$('practice-picker').hidden=true;$('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;haptic('selection');return;}
   if((arrival.phase==='title'&&!game.practice)||['dead','dying','complete'].includes(game.phase))return;
   if(!paused){
     paused=true;if(inside())game.pause();else arrival.pause();endDragging();sound.setPaused(true);
     saveActiveRun();updatePausePanel();stopLoop();haptic('selection');
-    $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateSound();
+    $('menu').hidden=false;$('pause').hidden=true;$('pause').disabled=true;canvas.parentElement.classList.add('menu-open');$('pause').setAttribute('aria-label','Resume game');updateSound();updateHud();
   }else{
-    paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();haptic('selection');$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');
+    paused=false;if(inside())game.resume();else arrival.resume();sound.setPaused(false);sound.unlock();haptic('selection');$('menu').hidden=true;$('pause').hidden=false;$('pause').disabled=false;canvas.parentElement.classList.remove('menu-open');$('pause').setAttribute('aria-label','Pause game');updateHud();
     wake(true);
   }
 }
@@ -233,7 +252,7 @@ function command(input){
 }
 function end(){
   $('share-score').hidden=!!game.practice;$('save-card').hidden=true;$('card-preview').hidden=true;$('share-status').textContent='';$('skin-unlock').hidden=true;
-  finished=true;$('pause').hidden=true;$('pause').disabled=true;endDragging();
+  finished=true;$('pause').hidden=true;$('pause').disabled=true;updateHud();endDragging();
   if(game.practice){
     const success=game.phase==='complete';
     $('cause').textContent=success?'A little braver.':deathDetails(game.death).title;
@@ -304,7 +323,9 @@ $('save-card').addEventListener('click',e=>e.stopPropagation());
 $('start').addEventListener('click',e=>{e.stopPropagation();daily=null;startApproach();});
 $('new').addEventListener('click',e=>{e.stopPropagation();if(game.practice)leavePractice();else{daily=null;startApproach();}});
 $('restart').addEventListener('click',e=>{e.stopPropagation();retry();});
-$('practice-open').addEventListener('click',()=>{$('menu').hidden=true;$('practice-picker').hidden=false;$('pause').disabled=true;});
+$('settings-open').addEventListener('click',()=>{$('menu').hidden=true;$('settings-picker').hidden=false;$('pause').disabled=true;haptic('selection');});
+$('settings-back').addEventListener('click',pause);
+$('practice-open').addEventListener('click',()=>{$('menu').hidden=true;$('practice-picker').hidden=false;$('pause').disabled=true;haptic('selection');});
 $('practice-back').addEventListener('click',pause);
 for(const button of document.querySelectorAll('[data-lesson]'))button.addEventListener('click',()=>startPractice(button.dataset.lesson));
 $('next-lesson').addEventListener('click',e=>{e.stopPropagation();const kinds=Object.keys(PRACTICE_LESSONS);startPractice(kinds[(kinds.indexOf(game.practice.kind)+1)%kinds.length]);});
@@ -428,6 +449,7 @@ function frame(now){
       sound.ambient(game.time,game.position,game.benchRest.sleep);
     }
     if(game.highest!==lastScore){lastScore=game.highest;$('score').textContent=game.practice?`Practice · ${game.practice.label}`:`${game.highest} ${game.highest===1?'step':'steps'}`;if(!game.practice)saveActiveRun();}
+    updateHud();
     if((game.phase==='dead'||game.phase==='complete')&&!finished)end();
     if(!paused||needsPaint){renderer.draw(game,dt);needsPaint=false;}
     if(entryFade>0){outdoor.veil(entryFade/.5);if(!paused)entryFade=Math.max(0,entryFade-dt);}

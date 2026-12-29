@@ -958,26 +958,7 @@ export class Renderer {
     for(let i=0;i<3;i++)pixelLine(g,{x:x-10+i*8,y:y-7},{x:x-6+i*8,y:y-11},LIGHT);
   }
   hud(){
-    const g=this.ctx,y=Math.round(this.safeTop+16),digits=String(this.game.practice?Math.max(0,Math.floor(this.game.position)-this.game.practice.start):this.game.highest),width=33+digits.length*8,x=W-width;
-    const record=this.game.recordAt!==null&&this.game.time-this.game.recordAt<2.2;
-    const milestone=this.game.milestoneAt!==null&&this.game.time-this.game.milestoneAt<2.5;
-    const ribbon=[[x,y],[x+11,y],[x+15,y-2],[W,y-2],[W,y+17],[x,y+17],[x+8,y+8]],ink=record?LIGHT:DARK;
-    pixelPoly(g,ribbon,record?DARK:LIGHT);
-    if(record)for(let i=0;i<ribbon.length;i++)pixelLine(g,{x:ribbon[i][0],y:ribbon[i][1]},{x:ribbon[(i+1)%ribbon.length][0],y:ribbon[(i+1)%ribbon.length][1]},LIGHT);
-    let xx=W-17-digits.length*8;
-    for(const c of digits){const glyph=DIGITS[Number(c)];g.fillStyle=ink;for(let r=0;r<5;r++)for(let col=0;col<3;col++)if(glyph[r*3+col]==='1')g.fillRect(xx+col*2,y+4+r*2,2,2);xx+=8;}
-    g.fillStyle=ink;g.fillRect(W-13,y+2,4,5);g.fillRect(W-12,y+8,3,2);g.fillRect(W-7,y+7,4,5);g.fillRect(W-7,y+13,3,2);
-    if(this.game.practice)pixelText(g,'PRACTICE',W-36,y+24,LIGHT);
-    else if(record)pixelText(g,'NEW BEST',W-36,y+24,LIGHT);
-    else if(milestone){
-      // One small bell below the banner; no permanent new HUD element.
-      pixelPoly(g,[[W-13,y+24],[W-11,y+22],[W-9,y+24],[W-9,y+27],[W-8,y+28],[W-14,y+28],[W-13,y+27]],LIGHT);
-      g.fillStyle=LIGHT;g.fillRect(W-12,y+30,2,1);
-    }else if(this.game.daily){
-      g.fillStyle=DARK;g.fillRect(W-28,y+22,24,9);
-      g.fillStyle=LIGHT;g.fillRect(W-28,y+22,24,1);g.fillRect(W-28,y+30,24,1);
-      pixelText(g,'DAILY',W-26,y+24,LIGHT);
-    }
+    const g=this.ctx;
     if(this.region&&!this.game.practice){
       const age=this.game.time-this.region.at;
       if(age>=0&&age<3.4){
@@ -989,11 +970,6 @@ export class Renderer {
           pixelText(g,text,bx,by,LIGHT);
         }
       }
-    }
-    if(!['dead','complete'].includes(this.game.phase)){
-      const px=9,py=Math.round(this.safeTop+12);
-      g.fillStyle=LIGHT;g.fillRect(px,py,10,14);g.fillStyle=DARK;g.fillRect(px+1,py+1,8,7);g.fillRect(px+1,py+9,8,4);
-      g.fillStyle=LIGHT;g.fillRect(px+3,py+1,1,5);g.fillRect(px+6,py+1,1,5);g.fillRect(px+3,py+10,4,1);
     }
   }
   draw(game,dt=0){

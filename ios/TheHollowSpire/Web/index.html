@@ -9,23 +9,116 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>The Hollow Spire · A small light, an endless night</title>
   <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="hood.png?v=a7d4ab3b3c38">
-  <link rel="apple-touch-icon" href="hood.png?v=a7d4ab3b3c38">
-  <link rel="stylesheet" href="style.css?v=a7d4ab3b3c38">
+  <link rel="icon" href="hood.png?v=247543814c23">
+  <link rel="apple-touch-icon" href="hood.png?v=247543814c23">
+  <link rel="stylesheet" href="style.css?v=247543814c23">
 </head>
 <body>
   <main class="game" aria-label="The Hollow Spire, a moonlit journey and endless ascent">
     <canvas id="world" aria-label="A hooded traveller with a belted coat and a torch approaches a tower across a moonlit meadow. Tap the title screen to walk automatically to the gate. Inside: right to climb, left to retreat. Release a drag to stop. Bare steps between torn carpet edges retract into the wall. Safe landings offer a bench: wait to sit and sleep, move to wake up. Each new run has different traps."></canvas>
-    <button id="pause" aria-label="Pause game" disabled hidden><span class="sr-only">Pause</span></button>
+    <button id="pause" aria-label="Pause game" disabled hidden>
+      <svg class="gear-icon" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path fill="currentColor" fill-rule="evenodd" clip-rule="evenodd" d="M10.4 2.3a1 1 0 0 1 1-.8h1.2a1 1 0 0 1 1 .8l.4 1.9a7.4 7.4 0 0 1 1.7.7l1.6-1a1 1 0 0 1 1.3.1l.9.9a1 1 0 0 1 .1 1.3l-1 1.6c.3.5.5 1.1.7 1.7l1.9.4a1 1 0 0 1 .8 1v1.2a1 1 0 0 1-.8 1l-1.9.4a7.4 7.4 0 0 1-.7 1.7l1 1.6a1 1 0 0 1-.1 1.3l-.9.9a1 1 0 0 1-1.3.1l-1.6-1a7.4 7.4 0 0 1-1.7.7l-.4 1.9a1 1 0 0 1-1 .8h-1.2a1 1 0 0 1-1-.8l-.4-1.9a7.4 7.4 0 0 1-1.7-.7l-1.6 1a1 1 0 0 1-1.3-.1l-.9-.9a1 1 0 0 1-.1-1.3l1-1.6a7.4 7.4 0 0 1-.7-1.7l-1.9-.4a1 1 0 0 1-.8-1v-1.2a1 1 0 0 1 .8-1l1.9-.4c.2-.6.4-1.2.7-1.7l-1-1.6a1 1 0 0 1 .1-1.3l.9-.9a1 1 0 0 1 1.3-.1l1.6 1c.5-.3 1.1-.5 1.7-.7l.4-1.9ZM12 8.7a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6Z"/>
+      </svg>
+      <span class="sr-only">Pause</span>
+    </button>
+    <div id="hud" class="hud" hidden aria-hidden="true">
+      <div id="hud-counter" class="hud-counter">
+        <svg class="spire-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+          <path fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" d="M2 13h3.4V9.7h3.4V6.4h3.4V3.2"/>
+          <circle cx="12.2" cy="3.2" r="1.15" fill="currentColor"/>
+        </svg>
+        <span id="hud-steps">0</span>
+      </div>
+      <span id="hud-tag" class="hud-tag" hidden></span>
+    </div>
     <div class="sr-only" role="status" id="score">The moonlit meadow.</div>
     <div id="hint" class="hint" aria-live="polite"></div>
     <section id="intro" class="intro" aria-label="Start game">
       <h1 class="title"><span class="sr-only">The Hollow Spire</span><canvas id="logo" width="146" height="70" aria-hidden="true"></canvas></h1>
-      <div class="invitation"><button id="continue-run" hidden>Continue</button><button id="start">Tap anywhere to enter</button><div class="intro-row"><button id="daily">Daily tower</button><button id="skins-intro">Cloaks</button></div><button id="listen" aria-pressed="false">Sound off</button><small>Inside: right to climb · left to retreat</small></div>
+      <div class="invitation"><button id="continue-run" hidden>Continue</button><button id="start">Tap anywhere to enter</button><div class="intro-row"><button id="daily">Daily tower</button><button id="skins-intro">Cloaks</button></div><button id="listen" aria-pressed="true">Sound: On</button><small>Inside: right to climb · left to retreat</small></div>
     </section>
     <section id="menu" class="modal" hidden aria-label="Paused">
-      <div class="panel"><h2>Catch your breath.</h2><p id="pause-score"></p><button id="resume">Continue</button>
-        <details class="settings"><summary>Controls &amp; audio</summary>
+      <div class="panel menu-panel">
+        <svg class="menu-vines" viewBox="0 0 288 260" preserveAspectRatio="xMidYMin slice" aria-hidden="true">
+          <!-- Delicate top vine arch -->
+          <path d="M16 0 C62 15, 108 11, 144 10 C180 11, 226 15, 272 0" fill="none" stroke="#8f8d86" stroke-width="1.2" stroke-linecap="round"/>
+          <!-- Left cascading vine -->
+          <path d="M18 0 C11 32, 27 56, 17 92 C9 124, 24 156, 14 196 C10 214, 15 232, 11 248" fill="none" stroke="#8f8d86" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M19 42 C30 50, 34 62, 26 70" fill="none" stroke="#8f8d86" stroke-width="1" stroke-linecap="round"/>
+          <path d="M16 138 C28 148, 28 162, 20 172" fill="none" stroke="#8f8d86" stroke-width="1" stroke-linecap="round"/>
+          <!-- Right cascading vine -->
+          <path d="M270 0 C277 30, 261 58, 271 94 C279 126, 264 154, 274 192 C278 210, 273 226, 277 240" fill="none" stroke="#8f8d86" stroke-width="1.35" stroke-linecap="round"/>
+          <path d="M269 44 C258 52, 254 64, 262 72" fill="none" stroke="#8f8d86" stroke-width="1" stroke-linecap="round"/>
+          <path d="M272 134 C260 144, 260 158, 268 168" fill="none" stroke="#8f8d86" stroke-width="1" stroke-linecap="round"/>
+          <!-- Botanical leaves (top, left & right) -->
+          <g fill="#a9a79f">
+            <path d="M74 11 C80 5, 89 7, 92 12 C86 15, 78 15, 74 11Z"/>
+            <path d="M214 11 C208 5, 199 7, 196 12 C202 15, 210 15, 214 11Z"/>
+            <path d="M134 10 C128 15, 122 15, 118 11 C123 7, 130 7, 134 10Z"/>
+            <path d="M154 10 C160 15, 166 15, 170 11 C165 7, 158 7, 154 10Z"/>
+            <path d="M16 58 C6 55, 4 64, 12 69 C18 67, 20 62, 16 58Z"/>
+            <path d="M20 79 C29 76, 33 84, 25 89 C19 88, 17 83, 20 79Z"/>
+            <path d="M14 156 C5 154, 3 163, 11 168 C17 166, 18 160, 14 156Z"/>
+            <path d="M17 182 C26 181, 28 189, 20 193 C15 191, 14 186, 17 182Z"/>
+            <path d="M13 218 C5 218, 4 226, 11 229 C16 227, 17 222, 13 218Z"/>
+            <path d="M272 56 C282 53, 284 62, 276 67 C270 65, 268 60, 272 56Z"/>
+            <path d="M268 78 C259 75, 255 83, 263 88 C269 87, 271 82, 268 78Z"/>
+            <path d="M274 152 C283 150, 285 159, 277 164 C271 162, 270 156, 274 152Z"/>
+            <path d="M271 180 C262 179, 260 187, 268 191 C273 189, 274 184, 271 180Z"/>
+            <path d="M275 212 C283 212, 284 220, 277 223 C272 221, 271 216, 275 212Z"/>
+          </g>
+          <!-- Hanging monochrome roses -->
+          <!-- Top center rosebud -->
+          <g transform="translate(144 12)">
+            <circle r="5" fill="#e5e3da"/>
+            <path d="M-2.2 -1.2 C0 -3, 2.8 -1.5, 2.2 1.2 C1.5 3.2, -1.8 3, -2.4 0.8 C-2.8 -0.6, -1 -2, 0.7 -1 C1.4 -0.4, 1.1 1, 0 0.8" fill="none" stroke="#10100f" stroke-width="1.05" stroke-linecap="round"/>
+          </g>
+          <!-- Upper-left full rose -->
+          <g transform="translate(21 26)">
+            <circle cx="-4" cy="-1.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="4" cy="-1.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="0" cy="-4.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="-2.8" cy="3.5" r="4.4" fill="#e5e3da"/>
+            <circle cx="2.8" cy="3.5" r="4.4" fill="#e5e3da"/>
+            <circle r="5.2" fill="#e5e3da"/>
+            <path d="M-3.5 -2.2 C0 -5.2, 4.8 -2.8, 4 1.6 C3.2 5, -2.5 5.2, -4 1.6 C-4.8 -1.2, -1.5 -3.6, 1.4 -1.8 C3 -0.6, 2.2 2.4, -0.4 2 C-1.8 1.6, -1.6 -0.4, 0 -0.4" fill="none" stroke="#10100f" stroke-width="1.15" stroke-linecap="round"/>
+          </g>
+          <!-- Mid-left hanging rose -->
+          <g transform="translate(16 112)">
+            <circle cx="-3.2" cy="-1" r="3.6" fill="#e5e3da"/>
+            <circle cx="3.2" cy="-1" r="3.6" fill="#e5e3da"/>
+            <circle cx="0" cy="-3.5" r="3.6" fill="#e5e3da"/>
+            <circle cx="0" cy="2.8" r="3.6" fill="#e5e3da"/>
+            <circle r="4.1" fill="#e5e3da"/>
+            <path d="M-2.6 -1.5 C0 -3.8, 3.6 -1.8, 2.9 1.4 C2.2 3.8, -2 3.8, -3 1.2 C-3.4 -0.8, -1 -2.4, 1 -1.2 C2 -0.4, 1.4 1.6, -0.3 1.2" fill="none" stroke="#10100f" stroke-width="1.05" stroke-linecap="round"/>
+          </g>
+          <!-- Upper-right full rose -->
+          <g transform="translate(267 24)">
+            <circle cx="-4" cy="-1.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="4" cy="-1.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="0" cy="-4.5" r="4.5" fill="#e5e3da"/>
+            <circle cx="-2.8" cy="3.5" r="4.4" fill="#e5e3da"/>
+            <circle cx="2.8" cy="3.5" r="4.4" fill="#e5e3da"/>
+            <circle r="5.2" fill="#e5e3da"/>
+            <path d="M3.5 -2.2 C0 -5.2, -4.8 -2.8, -4 1.6 C-3.2 5, 2.5 5.2, 4 1.6 C4.8 -1.2, 1.5 -3.6, -1.4 -1.8 C-3 -0.6, -2.2 2.4, 0.4 2 C1.8 1.6, 1.6 -0.4, 0 -0.4" fill="none" stroke="#10100f" stroke-width="1.15" stroke-linecap="round"/>
+          </g>
+          <!-- Mid-right hanging rose -->
+          <g transform="translate(272 106)">
+            <circle cx="-3.2" cy="-1" r="3.6" fill="#e5e3da"/>
+            <circle cx="3.2" cy="-1" r="3.6" fill="#e5e3da"/>
+            <circle cx="0" cy="-3.5" r="3.6" fill="#e5e3da"/>
+            <circle cx="0" cy="2.8" r="3.6" fill="#e5e3da"/>
+            <circle r="4.1" fill="#e5e3da"/>
+            <path d="M2.6 -1.5 C0 -3.8, -3.6 -1.8, -2.9 1.4 C-2.2 3.8, 2 3.8, 3 1.2 C3.4 -0.8, 1 -2.4, -1 -1.2 C-2 -0.4, -1.4 1.6, 0.3 1.2" fill="none" stroke="#10100f" stroke-width="1.05" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <h2>Catch your breath.</h2><p id="pause-score"></p><button id="resume">Continue</button><button id="settings-open">Controls &amp; sound</button><button id="sound" aria-pressed="true">Sound: On</button><button id="skins-menu">Cloaks</button><button id="practice-open">Practice</button><button id="new">New run</button>
+      </div>
+    </section>
+    <section id="settings-picker" class="modal" hidden aria-label="Controls and sound">
+      <div class="panel"><h2>Controls &amp; sound.</h2><p>Adjust swipe sensitivity and audio levels.</p>
+        <div class="settings-card">
           <fieldset class="sensitivity"><legend>Swipe sensitivity</legend>
             <label><input type="radio" name="sensitivity" value="gentle"><span>Gentle</span></label>
             <label><input type="radio" name="sensitivity" value="normal" checked><span>Normal</span></label>
@@ -33,14 +126,14 @@
           </fieldset>
           <label class="volume" for="music-volume"><span>Music <output id="music-level" for="music-volume">100%</output></span><input id="music-volume" type="range" min="0" max="100" step="5" value="100"></label>
           <label class="volume" for="effects-volume"><span>Effects <output id="effects-level" for="effects-volume">100%</output></span><input id="effects-volume" type="range" min="0" max="100" step="5" value="100"></label>
-          <small class="settings-note">Effects include footsteps, traps and wind.</small>
-        </details>
-        <button id="sound">Sound off</button><button id="skins-menu">Cloaks</button><button id="practice-open">Practice</button><button id="new">New run</button>
+        </div>
+        <button id="settings-back" class="back-btn" aria-label="Back"><svg class="back-arrow" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><polygon points="10.5,1.5 2.5,7 10.5,12.5" fill="currentColor"/></svg></button>
+        <small>Effects include footsteps, traps and wind.</small>
       </div>
     </section>
     <section id="practice-picker" class="modal" hidden aria-label="Practice lessons">
       <div class="panel"><h2>A little courage.</h2><p>Try one obstacle at a time. Your paused run waits for you.</p>
-        <button data-lesson="spear">Spears</button><button data-lesson="ghost">Ghost</button><button data-lesson="retract">Moving stairs</button><button data-lesson="sleeper">The Sleeper</button><button data-lesson="bell">The Bell</button><button id="practice-back">Back</button>
+        <button data-lesson="spear">Spears</button><button data-lesson="ghost">Ghost</button><button data-lesson="retract">Moving stairs</button><button data-lesson="sleeper">The Sleeper</button><button data-lesson="bell">The Bell</button><button id="practice-back" class="back-btn" aria-label="Back"><svg class="back-arrow" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><polygon points="10.5,1.5 2.5,7 10.5,12.5" fill="currentColor"/></svg></button>
         <small>Practice does not affect your best.</small>
       </div>
     </section>
@@ -49,13 +142,13 @@
         <div class="skin-stage"><canvas id="skin-preview" width="84" height="84" aria-hidden="true"></canvas></div>
         <p id="skin-name" class="skin-name"></p><p id="skin-note" class="skin-note"></p>
         <div id="skin-grid" class="skin-grid"></div>
-        <button id="skin-back">Back</button>
+        <button id="skin-back" class="back-btn" aria-label="Back"><svg class="back-arrow" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><polygon points="10.5,1.5 2.5,7 10.5,12.5" fill="currentColor"/></svg></button>
       </div>
     </section>
     <section id="ending" class="modal" hidden aria-label="Run ended">
       <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="skin-unlock" class="skin-unlock" hidden></p><p id="reflection"></p><p id="advice"></p><button id="restart">Try again</button><button id="share-score">Share score</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><small id="ending-note">One tap. Another ascent.</small></div>
     </section>
   </main>
-  <script type="module" src="game.js?v=a7d4ab3b3c38"></script>
+  <script type="module" src="game.js?v=247543814c23"></script>
 </body>
 </html>
