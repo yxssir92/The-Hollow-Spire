@@ -169,15 +169,19 @@ function weave(g,light,dark){
       tunic:make(4,(x,y)=>(x+y*3)%4!==0),
       cape:make(4,(x,y)=>(x+y*3)%4===0),
       stars:make(8,(x,y)=>(x===1&&y===2)||(x===5&&y===6)||(x===6&&y===1)),
-      ghost:make(4,(x,y)=>(x+y)%4===0&&y%2===0)
+      ghost:make(4,(x,y)=>(x+y)%4===0&&y%2===0),
+      diamond:make(6,(x,y)=>((x+y)%6<3)^(((x-y+6)%6)<3)),
+      fur:make(3,(x,y)=>(x+y*2)%3!==0),
+      moth:make(5,(x,y)=>(x*3+y)%5===0)
     });
   }
   return textures.get(g);
 }
-function drawBoot(g,f,pitch,front,light,dark){
+function drawBoot(g,f,pitch,front,light,dark,curled=false){
   const toeDy=pitch>0?-1:0,heelDy=pitch<0?-1:0,right=front?3:2;
   shape(g,[[f.x-2,f.y-4+heelDy],[f.x+right,f.y-3+heelDy],[f.x+right,f.y+heelDy],[f.x-5,f.y+toeDy],[f.x-5,f.y-2+toeDy]],light);
   shape(g,[[f.x-1,f.y-3+heelDy],[f.x+right-1,f.y-2+heelDy],[f.x+right-1,f.y+(front?0:-1)+heelDy],[f.x-4,f.y+(front?0:-1)+toeDy],[f.x-3,f.y-1+toeDy]],dark);
+  if(curled){g.fillStyle=light;g.fillRect(f.x-7,f.y-3+toeDy,2,2);g.fillRect(f.x-7,f.y-4+toeDy,1,1);}
 }
 function rearLeg(g,p,cloth,light,dark,skin='traveller'){
   // Slight three-quarter separation reveals the second limb. Draw it first so
@@ -188,9 +192,14 @@ function rearLeg(g,p,cloth,light,dark,skin='traveller'){
     segment(g,leg.knee,leg.ankle,3,dark);
     return;
   }
+  if(skin==='revenant'){
+    segment(g,leg.hip,leg.knee,4,dark);segment(g,leg.hip,leg.knee,2,light);
+    segment(g,leg.knee,leg.ankle,3,light);drawBoot(g,leg.foot,leg.pitch||0,false,light,dark);
+    return;
+  }
   segment(g,leg.hip,leg.knee,5,light);segment(g,leg.hip,leg.knee,3,cloth);
   segment(g,leg.knee,leg.ankle,4,light);segment(g,leg.knee,leg.ankle,2,dark);
-  drawBoot(g,leg.foot,leg.pitch||0,false,light,dark);
+  drawBoot(g,leg.foot,leg.pitch||0,false,light,dark,skin==='jester');
 }
 function frontLeg(g,p,cloth,light,dark,skin='traveller'){
   const leg=p.near;
@@ -199,13 +208,20 @@ function frontLeg(g,p,cloth,light,dark,skin='traveller'){
     segment(g,leg.knee,{x:leg.foot.x,y:leg.foot.y-2},4,cloth);
     return;
   }
+  if(skin==='revenant'){
+    segment(g,leg.hip,leg.knee,5,dark);segment(g,leg.hip,leg.knee,2,light);
+    segment(g,leg.knee,leg.ankle,4,dark);segment(g,leg.knee,leg.ankle,2,light);
+    g.fillStyle=light;g.fillRect(leg.knee.x-1,leg.knee.y-1,3,3);
+    drawBoot(g,leg.foot,leg.pitch||0,true,light,dark);
+    return;
+  }
   segment(g,leg.hip,leg.knee,7,dark);segment(g,leg.hip,leg.knee,5,cloth);
   // One tall boot and a small knee pad establish the foreground leg clearly.
   segment(g,leg.knee,leg.ankle,6,light);segment(g,leg.knee,leg.ankle,4,dark);
   const k=leg.knee;
   if(skin==='knight')shape(g,[[k.x-3,k.y-3],[k.x+2,k.y-3],[k.x+3,k.y+1],[k.x-1,k.y+3],[k.x-4,k.y]],light);
   else shape(g,[[k.x-2,k.y-2],[k.x+1,k.y-2],[k.x+2,k.y+1],[k.x-1,k.y+2],[k.x-3,k.y]],light);
-  drawBoot(g,leg.foot,leg.pitch||0,true,light,dark);
+  drawBoot(g,leg.foot,leg.pitch||0,true,light,dark,skin==='jester');
 }
 export function deathPose(cause,age,reduced=false){
   const u=Math.max(0,Math.min(1,age/.65)),jolt=Math.sin(u*Math.PI);
@@ -267,12 +283,12 @@ function deathLegs(p,d){
 }
 export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   const {x,y,time=0,emotion='shy',reduced=false}=options,skin=options.skin||'traveller',d=reduced?null:options.deathState,p=deathLegs(options.pose??boyPose(options),d);
-  const fabric=options.flat?{tunic:light,cape:dark,stars:dark,ghost:dark}:weave(g,light,dark);
-  const darkGarb=skin==='knight'||skin==='mask'||skin==='shade';
+  const fabric=options.flat?{tunic:light,cape:dark,stars:dark,ghost:dark,diamond:dark,fur:light,moth:dark}:weave(g,light,dark);
+  const darkGarb=skin==='knight'||skin==='mask'||skin==='shade'||skin==='plague'||skin==='sovereign'||skin==='revenant';
   const eye=d?.eye??p.eye,mouth=d?.mouth??p.mouth,crouch=p.crouch+(d?.crouch||0);
   g.save();g.translate(Math.round(x),Math.round(y)+p.seatDrop);
   if(d?.tilt){g.translate(0,-24);g.rotate(d.tilt);g.translate(0,24);}
-  rearLeg(g,p,fabric.cape,light,dark,skin);frontLeg(g,p,skin==='shade'?fabric.ghost:fabric.tunic,light,dark,skin);
+  rearLeg(g,p,fabric.cape,light,dark,skin);frontLeg(g,p,skin==='shade'?fabric.ghost:skin==='jester'?fabric.diamond:fabric.tunic,light,dark,skin);
   if(skin==='shade'&&!options.flat&&!reduced){
     g.fillStyle=light;
     for(let i=0;i<5;i++){
@@ -309,6 +325,29 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     shape(g,[[2,-40],[12,-36],[15+fold,-27],[15+midWave,-18],[21+hem,-7],[10,-8],[5,-13],[1,-20]],light);
     shape(g,[[4,-38],[10,-35],[13+fold,-27],[13+midWave,-18],[18+hem,-9],[10,-10],[7,-15],[3,-21]],fabric.cape);
     shape(g,[[7,-34],[9+Math.round(fold*.3),-26],[12+hem,-12],[10,-14],[7,-22]],dark);
+  }else if(skin==='mothborn'){
+    shape(g,[[2,-40],[12,-38],[19+fold,-30],[21+midWave,-21],[16+hem,-16],[23+hem,-10],[15+hem,-6],[8,-10],[4,-16],[1,-22]],light);
+    shape(g,[[4,-38],[11,-36],[17+fold,-29],[18+midWave,-21],[14+hem,-17],[20+hem,-10],[14+hem,-8],[9,-11],[6,-17],[3,-22]],fabric.moth);
+    if(!options.flat){
+      g.fillStyle=light;g.fillRect(12+fold,-27,4,4);g.fillStyle=dark;g.fillRect(13+fold,-26,2,2);
+      g.fillStyle=light;g.fillRect(13+hem,-12,3,3);g.fillStyle=dark;g.fillRect(14+hem,-11,1,1);
+    }
+  }else if(skin==='sovereign'){
+    shape(g,[[3,-40],[12,-37],[16+fold,-26],[17+midWave,-15],[23+hem,-5],[16+hem,-7],[13,-5],[7,-11],[1,-19]],light);
+    shape(g,[[5,-38],[10,-36],[14+fold,-26],[15+midWave,-15],[20+hem,-7],[15+hem,-9],[12,-7],[8,-12],[3,-20]],dark);
+    shape(g,[[8,-32],[11+Math.round(fold*.3),-22],[15+hem,-9],[12,-10],[8,-22]],fabric.cape);
+  }else if(skin==='plague'){
+    shape(g,[[3,-40],[11,-36],[14+fold,-27],[15+midWave,-17],[20+hem,-7],[10,-8],[5,-14],[1,-20]],light);
+    shape(g,[[5,-38],[9,-35],[12+fold,-27],[13+midWave,-17],[17+hem,-9],[10,-10],[6,-15],[3,-21]],dark);
+  }else if(skin==='jester'){
+    shape(g,[[3,-39],[12,-36],[17+fold,-28],[11,-26],[16+hem,-16],[9,-19],[4,-15],[1,-22]],light);
+    shape(g,[[5,-37],[10,-35],[14+fold,-28],[9,-26],[13+hem,-18],[8,-20],[5,-17],[3,-22]],fabric.diamond);
+  }else if(skin==='bellkeeper'){
+    shape(g,[[3,-40],[11,-37],[14+fold,-27],[15+midWave,-16],[20+hem,-6],[8,-7],[4,-14],[1,-20]],light);
+    shape(g,[[5,-38],[9,-36],[12+fold,-27],[13+midWave,-16],[17+hem,-8],[9,-9],[6,-15],[3,-21]],fabric.cape);
+  }else if(skin==='revenant'){
+    shape(g,[[3,-40],[11,-37],[14+fold,-28],[12+midWave,-19],[20+hem,-9],[14+hem,-12],[13+hem,-6],[8,-13],[5,-9],[1,-18]],light);
+    shape(g,[[5,-38],[9,-36],[12+fold,-28],[10+midWave,-19],[17+hem,-10],[13+hem,-12],[11+hem,-8],[8,-14],[5,-11],[3,-19]],dark);
   }else{
     shape(g,[[3,-40],[10,-37],[13+fold,-29],[13+midWave,-20],[19+hem,-9],[9,-11],[5,-15],[1,-20]],light);
     shape(g,[[5,-38],[9,-36],[11+fold,-29],[11+midWave,-20],[16+hem,-11],[10,-13],[7,-17],[3,-21]],fabric.cape);
@@ -331,12 +370,42 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
   }else if(skin==='shade'){
     shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[10+strideOpen,-14],[4,-12],[0,-17],[-4,-11],[-10-strideOpen+frontSkirt,-15],[-7,-25],[-11,-32]],light);
     shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[8+strideOpen,-15],[4,-14],[0,-19],[-4,-13],[-8-strideOpen+frontSkirt,-16],[-5,-25],[-9,-32]],dark);
+  }else if(skin==='plague'){
+    shape(g,[[-9,-39],[4,-40],[8,-34],[8,-24],[10+strideOpen,-12],[3+Math.round(strideOpen*.5),-11],[-1,-15],[-5,-12],[-10-strideOpen+frontSkirt,-13],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[3,-38],[6,-33],[6,-24],[8+strideOpen,-14],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-8-strideOpen+frontSkirt,-15],[-5,-25],[-9,-32]],dark);
+    g.fillStyle=light;for(const by of [-35,-31,-27])g.fillRect(-2,by,1,1);
+    g.fillRect(-7,-23,2,4);g.fillRect(-3,-23,2,4);
+  }else if(skin==='jester'){
+    shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[10+strideOpen,-15],[4,-12],[0,-17],[-5,-12],[-11-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[8+strideOpen,-16],[4,-14],[0,-19],[-5,-14],[-9-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],fabric.diamond);
+    shape(g,[[-12,-38],[-8,-33],[-5,-37],[-1,-32],[3,-37],[7,-32],[11,-37],[8,-41],[-9,-41]],light);
+    g.fillStyle=dark;g.fillRect(-8,-34,1,1);g.fillRect(-1,-33,1,1);g.fillRect(7,-33,1,1);
+  }else if(skin==='bellkeeper'){
+    shape(g,[[-9,-39],[4,-40],[8,-34],[7,-25],[10+strideOpen,-12],[2+Math.round(strideOpen*.5),-11],[-2,-14],[-6,-11],[-11-strideOpen+frontSkirt,-13],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[3,-38],[6,-33],[5,-25],[8+strideOpen,-14],[2+Math.round(strideOpen*.5),-13],[-2,-16],[-6,-13],[-9-strideOpen+frontSkirt,-14],[-5,-25],[-9,-32]],fabric.tunic);
+    g.fillStyle=dark;g.fillRect(-4,-38,4,24);
+    g.fillStyle=light;g.fillRect(-3,-34,2,1);g.fillRect(-3,-29,2,1);g.fillRect(-3,-19,2,2);
+  }else if(skin==='sovereign'){
+    shape(g,[[-9,-39],[4,-40],[9,-34],[8,-24],[10+strideOpen,-13],[3+Math.round(strideOpen*.5),-12],[-1,-16],[-5,-13],[-10-strideOpen+frontSkirt,-14],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[3,-38],[7,-33],[6,-24],[8+strideOpen,-15],[3+Math.round(strideOpen*.5),-14],[-1,-18],[-5,-15],[-8-strideOpen+frontSkirt,-16],[-5,-25],[-9,-32]],dark);
+    shape(g,[[-12,-39],[5,-40],[12,-36],[11,-31],[3,-32],[-10,-33]],light);
+    shape(g,[[-10,-38],[4,-39],[10,-35],[9,-33],[3,-33],[-9,-34]],fabric.fur);
+    g.fillStyle=light;g.fillRect(-2,-31,2,14);
+  }else if(skin==='revenant'){
+    shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9+strideOpen,-15],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-10-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
+    shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-20],[-5,-16],[-8-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],dark);
+    g.fillStyle=light;g.fillRect(-2,-36,1,11);
+    for(const ry of [-35,-32,-29,-26])g.fillRect(-6,ry,8,1);
   }else{
     shape(g,[[-9,-39],[3,-40],[8,-34],[7,-25],[9+strideOpen,-15],[3+Math.round(strideOpen*.5),-13],[-1,-17],[-5,-14],[-10-strideOpen+frontSkirt,-16],[-7,-25],[-11,-32]],light);
     shape(g,[[-7,-37],[2,-38],[6,-33],[5,-25],[7+strideOpen,-16],[3+Math.round(strideOpen*.5),-15],[-1,-20],[-5,-16],[-8-strideOpen+frontSkirt,-17],[-5,-25],[-9,-32]],fabric.tunic);
+    if(skin==='mothborn'){
+      shape(g,[[-11,-40],[9,-40],[11,-35],[4,-33],[-8,-34],[-12,-36]],light);
+      shape(g,[[-9,-39],[7,-39],[9,-36],[3,-35],[-7,-36]],fabric.fur);
+    }
   }
   // The free hand gathers the coat, warms by the torch, clutches the hood, or counter-swings naturally.
-  const sleeveFill=darkGarb?dark:fabric.tunic;
+  const sleeveFill=darkGarb?dark:skin==='jester'?fabric.diamond:fabric.tunic;
   if(d?.cover){
     const hand={x:4,y:-47},elbow={x:11,y:-36};
     segment(g,{x:6,y:-35},elbow,6,dark);segment(g,elbow,hand,5,light);segment(g,elbow,hand,3,sleeveFill);
@@ -355,8 +424,8 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
     g.fillStyle=dark;g.fillRect(a.hand.x-1,a.hand.y-1,2,2);
   }
   // Diagonal shoulder strap and dark waist belt.
-  if(skin!=='shade'){
-    if(skin!=='knight'&&skin!=='mask'){
+  if(skin!=='shade'&&skin!=='jester'&&skin!=='revenant'){
+    if(skin!=='knight'&&skin!=='mask'&&skin!=='plague'&&skin!=='bellkeeper'&&skin!=='sovereign'){
       shape(g,[[-7,-37],[-4,-38],[6,-29],[4,-27]],dark);
       g.fillStyle=light;g.fillRect(-3,-33,1,2);g.fillRect(1,-30,2,1);
     }
@@ -436,6 +505,67 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
       g.fillStyle=dark;g.fillRect(eyeX+(mirror?0:2),-49,1,1);g.fillRect(eyeX+(mirror?2:0),-47,1,1);
       g.fillStyle=light;
     }
+  }else if(skin==='plague'){
+    shape(g,[[-10,-41],[-11,-50],[-6,-54],[3,-54],[9,-49],[8,-41]],light);
+    shape(g,[[-8,-42],[-9,-49],[-5,-52],[2,-52],[7,-48],[6,-42]],dark);
+    shape(g,[[-9,-49],[-20,-45],[-18,-42],[-8,-41],[-3,-44],[-4,-49]],light);
+    g.fillStyle=dark;g.fillRect(-17,-45,7,1);
+    g.fillRect(-9,-49,4,4);g.fillStyle=light;g.fillRect(-8,-48,2,eye==='closed'?1:2);
+    shape(g,[[-18,-51],[-10,-54],[10,-54],[16,-50],[14,-49],[-16,-49]],light);
+    shape(g,[[-9,-54],[-7,-61],[6,-61],[8,-54]],light);
+    shape(g,[[-7,-54],[-5,-59],[4,-59],[6,-54]],dark);
+    g.fillStyle=light;g.fillRect(-7,-55,14,1);
+  }else if(skin==='jester'){
+    shape(g,[[-10,-41],[-11,-50],[-6,-55],[3,-55],[8,-49],[7,-41],[2,-39],[-6,-39]],light);
+    shape(g,[[-9,-42],[-9,-49],[-5,-53],[2,-53],[6,-48],[5,-42],[1,-40],[-6,-40]],dark);
+    drawSteppedEyes();
+    g.fillStyle=light;if(mouth!=='open'){g.fillRect(-6,-43,5,1);g.fillRect(-7,-44,1,1);g.fillRect(-1,-44,1,1);}
+    const jSway=reduced?0:Math.round(Math.sin(time*5)*.8+hoodFold*.5);
+    shape(g,[[-8,-53],[-13,-61],[-19,-58],[-21,-53+jSway],[-17,-54+jSway],[-13,-57],[-7,-51]],light);
+    shape(g,[[-9,-53],[-13,-59],[-17,-56],[-12,-55]],dark);
+    g.fillStyle=light;g.fillRect(-22,-53+jSway,3,3);g.fillStyle=dark;g.fillRect(-21,-52+jSway,1,1);
+    shape(g,[[2,-54],[10,-63],[18+hoodFold,-59],[20+hoodFold,-52-jSway],[16+hoodFold,-53-jSway],[13+hoodFold,-58],[7,-52]],light);
+    shape(g,[[4,-54],[10,-61],[16+hoodFold,-58],[13+hoodFold,-56],[7,-52]],fabric.diamond);
+    g.fillStyle=light;g.fillRect(19+hoodFold,-52-jSway,3,3);g.fillStyle=dark;g.fillRect(20+hoodFold,-51-jSway,1,1);
+  }else if(skin==='mothborn'){
+    shape(g,[[-11,-41],[-12,-48],[-8,-54],[0,-56],[8,-53],[10,-46],[8,-40],[-6,-40]],light);
+    shape(g,[[-9,-42],[-10,-47],[-6,-52],[0,-53],[6,-51],[8,-46],[6,-41],[-6,-41]],dark);
+    g.fillStyle=light;
+    if(eye==='closed'){g.fillRect(-9,-47,4,1);g.fillRect(-3,-47,4,1);}
+    else{
+      g.fillRect(-9,-49,4,4);g.fillRect(-3,-49,4,4);
+      g.fillStyle=dark;g.fillRect(-8,-48,1,1);g.fillRect(-2,-48,1,1);
+    }
+    const antSway=reduced?0:Math.round(Math.sin(time*4)*.7);
+    g.fillStyle=light;
+    for(const [sx,dx] of [[-5,-1],[2,1]])for(let k=0;k<11;k++){
+      const ax=sx+dx*Math.round(k*.75)+(k>5?antSway:0),ay=-55-k;
+      g.fillRect(ax,ay,2,1);
+      if(k>2&&k%2===0){g.fillRect(ax+dx*2,ay,2,1);g.fillRect(ax-dx,ay+1,1,1);}
+    }
+  }else if(skin==='bellkeeper'){
+    shape(g,[[-11,-40],[-12,-49],[-8,-60],[-1+hoodFold,-69],[6+hoodFold,-60],[10,-49],[9,-40],[4,-38],[-6,-38]],light);
+    shape(g,[[-9,-42],[-10,-49],[-6,-59],[-1+hoodFold,-66],[4+hoodFold,-59],[8,-49],[7,-42],[3,-40],[-5,-40]],dark);
+    g.fillStyle=light;g.fillRect(-2+hoodFold,-64,2,10);g.fillRect(-4+hoodFold,-59,6,1);
+    if(eye==='closed'){g.fillRect(-8,-47,3,1);g.fillRect(-2,-47,3,1);}
+    else{g.fillRect(-8,-48,3,eye==='wide'?3:2);g.fillRect(-2,-48,3,eye==='wide'?3:2);}
+    g.fillStyle=fabric.cape;g.fillRect(-7,-45,7,1);
+  }else if(skin==='sovereign'){
+    shape(g,[[-10,-40],[-11,-49],[-7,-54],[2,-54],[8,-49],[7,-40],[2,-38],[-6,-38]],light);
+    shape(g,[[-8,-41],[-9,-48],[-6,-52],[1,-52],[6,-48],[5,-41],[1,-39],[-5,-39]],dark);
+    g.fillStyle=light;
+    if(eye==='closed'){g.fillRect(-8,-47,3,1);g.fillRect(-2,-47,3,1);}
+    else{g.fillRect(-8,-48,3,eye==='wide'?3:2);g.fillRect(-2,-48,3,eye==='wide'?3:2);}
+    shape(g,[[-11,-53],[-12,-63],[-7,-58],[-5,-66],[-2,-59],[1,-68],[4,-59],[7,-65],[10,-53]],light);
+    g.fillStyle=dark;g.fillRect(-9,-55,17,1);g.fillRect(-1,-63,1,3);
+  }else if(skin==='revenant'){
+    shape(g,[[-12,-40],[-13,-49],[-9,-57],[0,-60],[9+hoodFold,-56],[12+hoodFold,-48],[10,-40],[4,-38],[-6,-38]],light);
+    shape(g,[[-10,-41],[-11,-49],[-8,-55],[0,-57],[7+hoodFold,-54],[10+hoodFold,-47],[8,-41],[3,-39],[-5,-39]],dark);
+    shape(g,[[-10,-45],[-9,-52],[-5,-55],[0,-55],[3,-51],[3,-44],[1,-40],[-7,-40]],light);
+    g.fillStyle=dark;
+    g.fillRect(-9,-50,3,eye==='closed'?1:3);g.fillRect(-3,-50,3,eye==='closed'?1:3);
+    g.fillRect(-5,-46,1,2);g.fillRect(-7,-42,6,mouth==='open'?2:1);
+    for(const tx of [-6,-4,-2])g.fillRect(tx,-43,1,3);
   }else{
     shape(g,[[-11,-41],[-13,-46],[-11,-52],[-7,-56],[-1,-58],[5+hoodFold,-55],[9+hoodFold,-49],[10,-43],[6,-38],[-2,-37]],light);
     shape(g,[[1,-55],[5,-52],[7,-47],[8,-43],[4,-40],[0,-39],[3,-44]],fabric.tunic);
@@ -513,6 +643,71 @@ export function drawBoy(g,options,light='#e5e3da',dark='#10100f'){
       const bobF=reduced?0:Math.round(Math.sin(time*5)*1.5),fh=Math.max(5,Math.round(18*fs));
       shape(g,[[-24,-43+bobF],[-28,-43-Math.round(fh*.28)+bobF],[-26+Math.round(bend*.5),-43-Math.round(fh*.65)+bobF],[-23+bend,-43-fh+flame.frame+bobF],[-20+Math.round(bend*.5),-43-Math.round(fh*.6)+bobF],[-19,-43-Math.round(fh*.25)+bobF],[-22,-43+bobF]],light);
       if(fs>.45)shape(g,[[-24,-46+bobF],[-25,-46-Math.round(fh*.35)+bobF],[-23,-46-Math.round(fh*.6)+bobF],[-22,-46-Math.round(fh*.2)+bobF]],dark);
+    }
+  }else if(skin==='plague'){
+    const cSway=reduced?0:Math.round(Math.sin(time*4.2)*1+Math.min(2,(options.speed||0)*.18));
+    g.save();g.translate(-25,-36);if(cSway)g.rotate(cSway*.08);g.translate(25,36);
+    g.fillStyle=light;g.fillRect(-25,-39,1,12);
+    shape(g,[[-29,-27],[-20,-27],[-22,-21],[-27,-21]],light);
+    g.fillStyle=dark;g.fillRect(-27,-26,5,2);
+    if(fs>.22){g.fillStyle=light;g.fillRect(-26,-26,3,2);}
+    shape(g,[[-28,-28],[-24,-32],[-21,-28]],light);
+    g.restore();
+    if(fs>.22){
+      g.fillStyle=light;
+      for(let i=0;i<5;i++){
+        const u=reduced?i/5:((time*.9+i/5)%1),sy=-34-Math.round(u*26*fs);
+        const sx=-26+Math.round(Math.sin(u*8+i)*2.2+bend*.6);
+        g.fillRect(sx,sy,u<.5?2:1,u<.7?2:1);
+      }
+    }
+  }else if(skin==='jester'){
+    g.fillStyle=dark;g.fillRect(-25,-50,2,22);g.fillStyle=light;g.fillRect(-25,-49,1,20);
+    g.fillRect(-28,-50,7,2);
+    shape(g,[[-28,-51],[-30,-55],[-27,-60],[-22,-60],[-19,-55],[-21,-51]],light);
+    shape(g,[[-26,-53],[-27,-56],[-24,-58],[-22,-55]],dark);
+    if(fs>.22){
+      g.fillStyle=light;
+      const pulse=reduced?0:(flame.frame===1?1:0);
+      g.fillRect(-29,-62-pulse,2,2);g.fillRect(-20,-62-pulse,2,2);g.fillRect(-24,-64-pulse,1,2);
+    }
+  }else if(skin==='mothborn'){
+    g.fillStyle=light;g.fillRect(-27,-52,7,2);g.fillRect(-29,-50,11,12);
+    g.fillStyle=dark;g.fillRect(-28,-49,9,10);
+    if(fs>.22){
+      const fl=reduced?0:Math.round(Math.sin(time*8)*1);
+      g.fillStyle=light;g.fillRect(-26+fl,-47,5,5);g.fillStyle=dark;g.fillRect(-24+fl,-45,1,1);
+      g.fillStyle=light;g.fillRect(-27,-41-fl,2,1);g.fillRect(-21,-43+fl,1,2);
+      if(!reduced&&flame.frame!==0){g.fillRect(-32,-46,1,1);g.fillRect(-16,-48,1,1);g.fillRect(-24,-56,1,1);}
+    }
+  }else if(skin==='bellkeeper'){
+    g.fillStyle=dark;g.fillRect(-24,-47,2,20);g.fillStyle=light;g.fillRect(-24,-46,1,18);
+    shape(g,[[-24,-62],[-28,-59],[-30,-51],[-32,-48],[-16,-48],[-18,-51],[-20,-59]],light);
+    shape(g,[[-24,-59],[-27,-56],[-28,-50],[-20,-50],[-21,-56]],dark);
+    if(fs>.22){
+      const ring=reduced?0:(flame.frame===1?1:0);
+      g.fillStyle=light;g.fillRect(-26,-54,4,4);g.fillRect(-25+ring,-48,2,3);
+      if(!reduced&&flame.frame!==2){
+        g.fillRect(-34-ring,-55,1,4);g.fillRect(-14+ring,-55,1,4);
+      }
+    }
+  }else if(skin==='sovereign'){
+    g.fillStyle=light;g.fillRect(-25,-39,2,10);g.fillRect(-30,-40,12,2);
+    const bh=Math.max(12,Math.round(30*fs));
+    shape(g,[[-26,-40],[-26,-40-bh+4],[-24,-40-bh],[-22,-40-bh+4],[-22,-40]],light);
+    g.fillStyle=dark;g.fillRect(-24,-40-bh+5,1,Math.max(4,bh-7));
+    if(fs>.22&&!reduced){
+      const gl=flame.frame===1?1:0;
+      g.fillStyle=light;g.fillRect(-29-gl,-56,2,1);g.fillRect(-20+gl,-60,2,1);g.fillRect(-24,-43-bh-gl,1,2);
+    }
+  }else if(skin==='revenant'){
+    g.fillStyle=dark;g.fillRect(-24,-49,2,22);g.fillStyle=light;g.fillRect(-24,-48,1,20);
+    shape(g,[[-24,-48],[-30,-52],[-30,-58],[-28,-59],[-28,-53],[-24,-50],[-20,-53],[-20,-59],[-18,-58],[-18,-52]],light);
+    if(fs>.22){
+      const bobW=reduced?0:Math.round(Math.sin(time*5.5)*1);
+      shape(g,[[-26,-53+bobW],[-27,-57+bobW],[-24,-60+bobW],[-21,-57+bobW],[-22,-53+bobW]],light);
+      g.fillStyle=dark;g.fillRect(-24,-56+bobW,1,1);
+      g.fillStyle=light;g.fillRect(-24,-63+bobW,1,2);g.fillRect(-27,-62-bobW,1,2);g.fillRect(-21,-64+bobW,1,2);
     }
   }else{
     g.fillStyle=dark;g.fillRect(-25,-48,3,17);g.fillStyle=light;g.fillRect(-25,-46,1,12);g.fillRect(-27,-49,7,2);

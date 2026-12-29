@@ -819,9 +819,9 @@ export class Renderer {
     g.globalAlpha=.56*(.45+.55*dim);
     // Upper hood/hat, trailing cloak, swinging rear arm and raised torch arm silhouette.
     const hoodX=Math.round((pose.hood-1)*.4);
-    const hatTop=skin==='stargazer'?-74:skin==='pilgrim'?-71:skin==='knight'?-68:-65;
-    const brimL=skin==='pilgrim'?-18:skin==='stargazer'?-14:-9;
-    const brimR=skin==='pilgrim'?17:skin==='stargazer'?14:12+hoodX;
+    const hatTop=skin==='stargazer'?-74:skin==='bellkeeper'?-73:skin==='sovereign'?-72:skin==='pilgrim'?-71:skin==='mothborn'?-70:skin==='knight'||skin==='jester'?-68:-65;
+    const brimL=skin==='pilgrim'||skin==='plague'?-18:skin==='jester'?-17:skin==='stargazer'?-14:-9;
+    const brimR=skin==='pilgrim'||skin==='jester'?17:skin==='plague'?16:skin==='stargazer'?14:12+hoodX;
     const body=[[brimL,-54+nod],[-1+hoodX,hatTop+nod],[8+hoodX,-60+nod],[brimR,-49+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
     if(!deathState?.dropTorch)body.push([-16+armShift,-36+pose.arm],[-19+armShift,-44+pose.arm],[-11+armShift,-42+pose.arm]);
     body.push([-7,-41+nod]);

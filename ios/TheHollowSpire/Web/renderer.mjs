@@ -1,7 +1,7 @@
-import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=247543814c23';
-import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=247543814c23';
-import { drawBoy, boyPose, deathPose, CloakSway, GaitBlend } from './boy.mjs?v=247543814c23';
-export { ANGLE, RISE, projectStep } from './geometry.mjs?v=247543814c23';
+import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=17ec03db06c2';
+import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=17ec03db06c2';
+import { drawBoy, boyPose, deathPose, CloakSway, GaitBlend } from './boy.mjs?v=17ec03db06c2';
+export { ANGLE, RISE, projectStep } from './geometry.mjs?v=17ec03db06c2';
 export const W = 240;
 const LIGHT = '#e5e3da', DARK = '#10100f';
 const BAYER = [0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
@@ -819,9 +819,9 @@ export class Renderer {
     g.globalAlpha=.56*(.45+.55*dim);
     // Upper hood/hat, trailing cloak, swinging rear arm and raised torch arm silhouette.
     const hoodX=Math.round((pose.hood-1)*.4);
-    const hatTop=skin==='stargazer'?-74:skin==='pilgrim'?-71:skin==='knight'?-68:-65;
-    const brimL=skin==='pilgrim'?-18:skin==='stargazer'?-14:-9;
-    const brimR=skin==='pilgrim'?17:skin==='stargazer'?14:12+hoodX;
+    const hatTop=skin==='stargazer'?-74:skin==='bellkeeper'?-73:skin==='sovereign'?-72:skin==='pilgrim'?-71:skin==='mothborn'?-70:skin==='knight'||skin==='jester'?-68:-65;
+    const brimL=skin==='pilgrim'||skin==='plague'?-18:skin==='jester'?-17:skin==='stargazer'?-14:-9;
+    const brimR=skin==='pilgrim'||skin==='jester'?17:skin==='plague'?16:skin==='stargazer'?14:12+hoodX;
     const body=[[brimL,-54+nod],[-1+hoodX,hatTop+nod],[8+hoodX,-60+nod],[brimR,-49+nod],[9,-41],[19+hem,-10],[6,-14],[-7,-17],[-6,-31]];
     if(!deathState?.dropTorch)body.push([-16+armShift,-36+pose.arm],[-19+armShift,-44+pose.arm],[-11+armShift,-42+pose.arm]);
     body.push([-7,-41+nod]);

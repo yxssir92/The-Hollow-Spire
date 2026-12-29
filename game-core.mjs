@@ -229,20 +229,54 @@ export const SKINS=Object.freeze([
   Object.freeze({id:'knight',name:'Hollow Knight',unlock:500,note:'Visored greathelm and a caged brazier.'}),
   Object.freeze({id:'mask',name:'The Mask',unlock:1000,note:'Porcelain mask and a three-taper candelabrum.'}),
   Object.freeze({id:'stargazer',name:'Stargazer',unlock:2000,note:'Crescent spire hat and an astrolabe star.'}),
-  Object.freeze({id:'shade',name:'The Shade',unlock:5000,note:'Empty hood, drifting mist, and ghost-fire.'})
+  Object.freeze({id:'shade',name:'The Shade',unlock:5000,note:'Empty hood, drifting mist, and ghost-fire.'}),
+  Object.freeze({id:'plague',name:'Plague Doctor',unlock:0,feat:'practice',note:'Beaked mask and a smoking iron censer.'}),
+  Object.freeze({id:'jester',name:'The Jester',unlock:0,feat:'daily',note:'Twin-bell cap, diamond tunic, and moon scepter.'}),
+  Object.freeze({id:'mothborn',name:'Mothborn',unlock:0,feat:'sleep',note:'Feathered antennae, wing cloak, and moth jar.'}),
+  Object.freeze({id:'bellkeeper',name:'Bellkeeper',unlock:0,feat:'bell',note:'Tall cathedral cowl and a glowing bell staff.'}),
+  Object.freeze({id:'revenant',name:'The Revenant',unlock:0,feat:'visitor',note:'Hooded skull, ribcage coat, and wisp claw.'}),
+  Object.freeze({id:'sovereign',name:'Pale Sovereign',unlock:10000,note:'Jagged pale crown, royal mantle, and radiant blade.'})
 ]);
-export function isSkinUnlocked(id,best=0){
+export function normalizeFeats(raw){
+  const s=raw&&typeof raw==='object'?raw:{};
+  const lessons=Array.isArray(s.practiceLessons)?[...new Set(s.practiceLessons.filter(k=>Object.hasOwn(PRACTICE_LESSONS,k)))]:[];
+  return {
+    daily:Boolean(s.daily),
+    sleep:Boolean(s.sleep),
+    bell:Boolean(s.bell),
+    visitor:Boolean(s.visitor),
+    practiceLessons:lessons
+  };
+}
+export function isSkinUnlocked(id,best=0,feats=null){
   const skin=SKINS.find(s=>s.id===id);
+  if(!skin)return false;
+  if(skin.feat){
+    const f=normalizeFeats(feats);
+    if(skin.feat==='practice')return f.practiceLessons.length>=Object.keys(PRACTICE_LESSONS).length;
+    return Boolean(f[skin.feat]);
+  }
   const score=Number.isFinite(best)?Math.max(0,best):0;
-  return !!skin&&score>=skin.unlock;
+  return score>=skin.unlock;
 }
-export function normalizeSkin(id,best=0){
-  return isSkinUnlocked(id,best)?id:'traveller';
+export function skinRequirement(skin,feats=null){
+  if(!skin)return {short:'',full:''};
+  if(skin.feat==='practice'){
+    const done=normalizeFeats(feats).practiceLessons.length,total=Object.keys(PRACTICE_LESSONS).length;
+    return {short:`Practice ${done}/${total}`,full:`Complete all ${total} practice lessons (${done}/${total})`};
+  }
+  if(skin.feat==='daily')return {short:'Daily tower',full:'Finish a Daily Tower run'};
+  if(skin.feat==='sleep')return {short:'Rest bench',full:'Fall asleep on a rest bench'};
+  if(skin.feat==='bell')return {short:'The Bell',full:'Survive the Bell in the tower'};
+  if(skin.feat==='visitor')return {short:'Landing secret',full:'Meet the hooded visitor on a landing'};
+  return {short:`${skin.unlock} steps`,full:`Reach ${skin.unlock} steps to unlock`};
 }
-export function newlyUnlockedSkins(previousBest=0,newBest=0){
-  const prev=Number.isFinite(previousBest)?Math.max(0,previousBest):0;
-  const next=Number.isFinite(newBest)?Math.max(0,newBest):0;
-  return SKINS.filter(s=>s.unlock>prev&&s.unlock<=next);
+export function normalizeSkin(id,best=0,feats=null){
+  return isSkinUnlocked(id,best,feats)?id:'traveller';
+}
+export function newlyUnlockedSkins(previousBest=0,newBest=0,previousFeats=null,newFeats=null){
+  const prevF=normalizeFeats(previousFeats),nextF=normalizeFeats(newFeats??previousFeats);
+  return SKINS.filter(s=>!isSkinUnlocked(s.id,previousBest,prevF)&&isSkinUnlocked(s.id,newBest,nextF));
 }
 export function normalizeSettings(value){
   const source=value&&typeof value==='object'?value:{};

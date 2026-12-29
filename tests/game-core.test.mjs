@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -633,15 +633,29 @@ test('frame pacer caps 120Hz to steady 60fps, throttles title to 30fps and stops
   s.suspend();assert.equal(suspended,1);
 });
 
-test('skins unlock cleanly at personal-best milestones and fall back safely when locked or invalid',()=>{
-  assert.equal(SKINS.length,6);
-  assert.deepEqual(SKINS.map(s=>s.unlock),[0,200,500,1000,2000,5000]);
+test('skins unlock cleanly at personal-best milestones and special tower feats while falling back safely',()=>{
+  assert.equal(SKINS.length,12);
+  assert.deepEqual(SKINS.filter(s=>!s.feat).map(s=>s.unlock),[0,200,500,1000,2000,5000,10000]);
   assert.equal(isSkinUnlocked('traveller',0),true);
   assert.equal(isSkinUnlocked('pilgrim',199),false);
   assert.equal(isSkinUnlocked('pilgrim',200),true);
   assert.equal(normalizeSkin('knight',499),'traveller');
   assert.equal(normalizeSkin('knight',500),'knight');
+  assert.equal(normalizeSkin('sovereign',9999),'traveller');
+  assert.equal(normalizeSkin('sovereign',10000),'sovereign');
   assert.equal(normalizeSkin('unknown',5000),'traveller');
   assert.deepEqual(newlyUnlockedSkins(150,550).map(s=>s.id),['pilgrim','knight']);
   assert.deepEqual(newlyUnlockedSkins(550,550),[]);
+  // Special tower feats unlock Wave-2 skins independently of step count.
+  const f0=normalizeFeats({practiceLessons:['spear','ghost','bogus']});
+  assert.deepEqual(f0.practiceLessons,['spear','ghost']);
+  assert.equal(isSkinUnlocked('plague',0,f0),false);
+  assert.equal(skinRequirement(SKINS.find(s=>s.id==='plague'),f0).short,'Practice 2/5');
+  const fAll=normalizeFeats({...f0,practiceLessons:Object.keys(PRACTICE_LESSONS),daily:true,sleep:true,bell:true,visitor:true});
+  for(const id of ['plague','jester','mothborn','bellkeeper','revenant']){
+    assert.equal(isSkinUnlocked(id,0,f0),false);
+    assert.equal(isSkinUnlocked(id,0,fAll),true);
+    assert.equal(normalizeSkin(id,0,fAll),id);
+  }
+  assert.deepEqual(newlyUnlockedSkins(0,0,f0,normalizeFeats({sleep:true})).map(s=>s.id),['mothborn']);
 });

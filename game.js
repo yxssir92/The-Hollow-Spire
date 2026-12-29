@@ -1,4 +1,4 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, isSkinUnlocked, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs';
 import { footstepEnvironment, towerZone } from './geometry.mjs';
 import { drawBoy } from './boy.mjs';
 import { Renderer, scoreCard } from './renderer.mjs';
@@ -18,10 +18,21 @@ try{settings=normalizeSettings(JSON.parse(localStorage.getItem('nachtwendel-sett
 gesture.setSensitivity(settings.swipeSensitivity);sound.setVolumes(settings.musicVolume,settings.effectsVolume);
 sound.setScene('outside');
 try{const value=Number(localStorage.getItem('nachtwendel-best'));best=Number.isSafeInteger(value)&&value>=0?value:0;}catch{}
-const SKIN_KEY='hollow-skin-v1';
+const SKIN_KEY='hollow-skin-v1',FEATS_KEY='hollow-feats-v1';
+let feats=normalizeFeats();
+try{feats=normalizeFeats(JSON.parse(localStorage.getItem(FEATS_KEY)));}catch{}
 let selectedSkin='traveller',previewSkin='traveller',skinReturnTo='intro';
-try{selectedSkin=normalizeSkin(localStorage.getItem(SKIN_KEY),best);}catch{}
+try{selectedSkin=normalizeSkin(localStorage.getItem(SKIN_KEY),best,feats);}catch{}
 previewSkin=selectedSkin;mainGame.skin=lessonGame.skin=selectedSkin;
+function saveFeats(){try{localStorage.setItem(FEATS_KEY,JSON.stringify(feats));}catch{}}
+function recordFeat(update,announce=true){
+  const prev=normalizeFeats(feats),draft={...prev,practiceLessons:[...prev.practiceLessons]};
+  update(draft);
+  const next=normalizeFeats(draft),unlocked=newlyUnlockedSkins(best,best,prev,next);
+  feats=next;saveFeats();
+  if(unlocked.length&&announce){haptic('success');message(`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`,4.2);}
+  return unlocked;
+}
 const inside=()=>!!game.practice||arrival.phase==='entered';
 function loopState(){
   return {
@@ -127,25 +138,26 @@ function drawSkinPreview(skinId){
   const el=$('skin-preview'),ctx=el.getContext('2d');
   ctx.imageSmoothingEnabled=false;
   ctx.fillStyle='#10100f';ctx.fillRect(0,0,el.width,el.height);
-  ctx.fillStyle='#3a3a37';ctx.fillRect(16,74,56,1);ctx.fillRect(16,67,25,1);ctx.fillRect(41,67,1,7);
-  drawBoy(ctx,{x:48,y:74,skin:skinId,motion:{from:0,to:1,elapsed:.11,duration:.22},distance:.5,speed:7,climbing:true,time:0,reduced:true},'#e5e3da','#10100f');
+  ctx.fillStyle='#3a3a37';ctx.fillRect(14,76,58,1);ctx.fillRect(14,69,27,1);ctx.fillRect(41,69,1,7);
+  drawBoy(ctx,{x:50,y:76,skin:skinId,motion:{from:0,to:1,elapsed:.11,duration:.22},distance:.5,speed:7,climbing:true,time:0,reduced:true},'#e5e3da','#10100f');
 }
 function renderSkinPicker(){
-  const unlockedCount=SKINS.filter(s=>isSkinUnlocked(s.id,best)).length;
+  const unlockedCount=SKINS.filter(s=>isSkinUnlocked(s.id,best,feats)).length;
   $('skin-summary').textContent=`${unlockedCount} of ${SKINS.length} unlocked · Best ${best}`;
   const shown=SKINS.find(s=>s.id===previewSkin)||SKINS[0];
-  const shownUnlocked=isSkinUnlocked(shown.id,best);
+  const shownUnlocked=isSkinUnlocked(shown.id,best,feats);
+  const req=skinRequirement(shown,feats);
   drawSkinPreview(shown.id);
   $('skin-name').textContent=shown.name;
-  $('skin-note').textContent=shownUnlocked?shown.note:`Reach ${shown.unlock} steps to unlock · ${shown.note}`;
+  $('skin-note').textContent=shownUnlocked?shown.note:`${req.full} · ${shown.note}`;
   const grid=$('skin-grid');grid.textContent='';
   for(const skin of SKINS){
-    const unlocked=isSkinUnlocked(skin.id,best),active=skin.id===selectedSkin,btn=document.createElement('button');
+    const unlocked=isSkinUnlocked(skin.id,best,feats),active=skin.id===selectedSkin,btn=document.createElement('button');
     btn.type='button';btn.dataset.skin=skin.id;
     btn.className='skin-option'+(active?' active':'')+(unlocked?'':' locked')+(skin.id===previewSkin?' previewing':'');
     const title=document.createElement('span');title.textContent=skin.name;
     const meta=document.createElement('span');meta.className='skin-meta';
-    meta.textContent=active?'Equipped':unlocked?'Unlocked':`${skin.unlock} steps`;
+    meta.textContent=active?'Equipped':unlocked?'Unlocked':skinRequirement(skin,feats).short;
     btn.append(title,meta);
     btn.addEventListener('click',e=>{
       e.stopPropagation();previewSkin=skin.id;haptic('selection');
@@ -255,9 +267,11 @@ function end(){
   finished=true;$('pause').hidden=true;$('pause').disabled=true;updateHud();endDragging();
   if(game.practice){
     const success=game.phase==='complete';
+    const unlocked=success?recordFeat(f=>{if(!f.practiceLessons.includes(game.practice.kind))f.practiceLessons.push(game.practice.kind);},false):[];
     $('cause').textContent=success?'A little braver.':deathDetails(game.death).title;
     $('result').textContent=success?'Lesson complete.':'Try this obstacle again.';
     $('best').textContent=`Practice · ${game.practice.label}`;$('reflection').hidden=true;
+    if(unlocked.length){$('skin-unlock').textContent=`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`;$('skin-unlock').hidden=false;}
     $('advice').textContent=success?game.practice.success:game.practice.hint;
     $('restart').textContent='Repeat lesson';$('next-lesson').hidden=!success;$('leave-practice').hidden=false;$('ending-note').textContent='Practice does not affect your best.';
     $('ending').hidden=false;canvas.parentElement.classList.add('menu-open');$('hint').textContent='';sound.setPaused(true);return;
@@ -269,9 +283,12 @@ function end(){
   if(record){
     if(daily)setDailyBest(daily.day,game.highest);
     else{
-      unlocked=newlyUnlockedSkins(best,game.highest);
+      unlocked=newlyUnlockedSkins(best,game.highest,feats,feats);
       best=game.highest;try{localStorage.setItem('nachtwendel-best',String(best));}catch{}
     }
+  }
+  if(daily&&game.highest>=1&&!feats.daily){
+    unlocked=[...unlocked,...recordFeat(f=>{f.daily=true;},false)];
   }
   const details=deathDetails(game.death);
   $('cause').textContent=details.title;
@@ -431,8 +448,15 @@ function frame(now){
       if(event.type==='death'){renderer.shake(event.kind==='spear'||event.kind==='bell'?2.4:1.8,.24);haptic('error');}
       if((event.type==='spear-out'||event.type==='stone-in')&&event.distance<3.5){renderer.shake(1,.12);haptic('light');}
       if(event.type==='warning'&&event.kind==='sleeper'){haptic('warning');message('The eye is opening. Stop!',1);}
-      if(event.type==='clear'){haptic('success');message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);}
-      if(event.type==='visitor')message('Someone watches from beyond the window…',3.4);
+      if(event.type==='clear'){
+        haptic('success');
+        const bellUnlock=!game.practice&&event.kind==='bell'&&!feats.bell?recordFeat(f=>{f.bell=true;},true):[];
+        if(!bellUnlock.length)message(event.kind==='bell'?'The bell is silent. You may pass.':game.practice?'The ghost is fading. Keep climbing to the upper landing.':'The ghost is fading. You may pass.',1.6);
+      }
+      if(event.type==='visitor'){
+        const visitorUnlock=!game.practice&&!feats.visitor?recordFeat(f=>{f.visitor=true;},true):[];
+        if(!visitorUnlock.length)message('Someone watches from beyond the window…',3.4);
+      }
       if(event.type==='milestone'){haptic('success');message(`${event.n} steps into the dark.`,2.5);}
       if(event.type==='record')haptic('success');
       if(event.type==='rest'){
@@ -444,6 +468,7 @@ function frame(now){
       if(event.type==='warning'&&event.kind==='crumble'){renderer.shake(1.2,.14);haptic('warning');message('The step is breaking. Move or retreat!',1);}
     }
     if(game.phase==='playing'){
+      if(!game.practice&&!feats.sleep&&game.benchRest.sleep>=.9)recordFeat(f=>{f.sleep=true;},true);
       if(game.warningGhost){$('hint').textContent='Stand still …';hintUntil=game.time+.1;}
       else if(game.time>hintUntil)$('hint').textContent=lessonHint();
       sound.ambient(game.time,game.position,game.benchRest.sleep);
