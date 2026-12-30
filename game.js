@@ -205,6 +205,22 @@ function leavePractice(){
   $('score').textContent=inside()?`${game.highest} ${game.highest===1?'step':'steps'}`:'Outside the tower.';
 }
 function retry(){if(game.practice)startPractice(game.practice.kind);else{clearSavedRun();startRun();}}
+function returnToTitle(){
+  if((!game.practice&&inside()&&!finished)||(game.practice&&arrival.phase==='entered'&&mainGame.highest>=1))saveActiveRun();
+  endDragging();game=mainGame;daily=null;
+  arrival.reset();outdoor.reset();
+  paused=false;finished=false;entryFade=0;lastScore=-1;needsPaint=true;
+  for(const id of ['menu','ending','settings-picker','practice-picker','skin-picker'])$(id).hidden=true;
+  $('logo')?.classList.add('revealed');
+  $('intro').hidden=false;$('pause').hidden=true;$('pause').disabled=true;
+  canvas.parentElement.classList.remove('menu-open');
+  canvas.setAttribute('aria-label',OUTDOOR_LABEL);
+  $('score').textContent='The moonlit meadow.';$('hint').textContent='';
+  sound.setScene('outside');sound.setPaused(false);updateSound();
+  updateContinueButton();updateHud();haptic('selection');
+  outdoor.draw(arrival,selectedSkin);
+  wake(true);
+}
 function startApproach(){
   clearSavedRun();endDragging();game=mainGame;
   if(arrival.phase!=='title')arrival.reset();outdoor.reset();arrival.begin();game.reset(best);game.daily=daily;game.phase='ready';paused=false;finished=false;
@@ -349,6 +365,8 @@ $('card-preview').addEventListener('click',e=>e.stopPropagation());
 $('save-card').addEventListener('click',e=>e.stopPropagation());
 $('start').addEventListener('click',e=>{e.stopPropagation();daily=null;startApproach();});
 $('new').addEventListener('click',e=>{e.stopPropagation();if(game.practice)leavePractice();else{daily=null;startApproach();}});
+$('title-menu').addEventListener('click',e=>{e.stopPropagation();returnToTitle();});
+$('title-ending').addEventListener('click',e=>{e.stopPropagation();returnToTitle();});
 $('restart').addEventListener('click',e=>{e.stopPropagation();retry();});
 $('settings-open').addEventListener('click',()=>{$('menu').hidden=true;$('settings-picker').hidden=false;$('pause').disabled=true;haptic('selection');});
 $('settings-back').addEventListener('click',pause);
