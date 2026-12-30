@@ -1,10 +1,10 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=9618507001ed';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=9618507001ed';
-import { drawBoy } from './boy.mjs?v=9618507001ed';
-import { Renderer, scoreCard } from './renderer.mjs?v=9618507001ed';
-import { Soundscape } from './audio.mjs?v=9618507001ed';
-import { Arrival } from './arrival.mjs?v=9618507001ed';
-import { Outdoor } from './outdoor.mjs?v=9618507001ed';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=3d5b703f59d5';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=3d5b703f59d5';
+import { drawBoy } from './boy.mjs?v=3d5b703f59d5';
+import { Renderer, scoreCard } from './renderer.mjs?v=3d5b703f59d5';
+import { Soundscape } from './audio.mjs?v=3d5b703f59d5';
+import { Arrival } from './arrival.mjs?v=3d5b703f59d5';
+import { Outdoor } from './outdoor.mjs?v=3d5b703f59d5';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
@@ -517,5 +517,7 @@ function frame(now){
   if(shouldKeepRunning(loopState()))rafId=requestAnimationFrame(frame);
   else pacer.reset();
 }
-sound.unlock();updateSound();updateSettings();updateContinueButton();wake(true);
+const unlockAudio=()=>{if(sound.enabled&&(!sound.context||sound.context.state!=='running'))sound.unlock();};
+for(const ev of ['touchstart','pointerdown','click','keydown'])window.addEventListener(ev,unlockAudio,{capture:true,passive:true});
+updateSound();updateSettings();updateContinueButton();wake(true);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.protocol==='http:'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

@@ -1,18 +1,18 @@
-const CACHE = 'hollow-spire-9618507001ed';
+const CACHE = 'hollow-spire-3d5b703f59d5';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './style.css?v=9618507001ed',
-  './game.js?v=9618507001ed',
-  './game-core.mjs?v=9618507001ed',
-  './geometry.mjs?v=9618507001ed',
-  './renderer.mjs?v=9618507001ed',
-  './boy.mjs?v=9618507001ed',
-  './arrival.mjs?v=9618507001ed',
-  './outdoor.mjs?v=9618507001ed',
-  './audio.mjs?v=9618507001ed',
-  './hood.png?v=9618507001ed'
+  './style.css?v=3d5b703f59d5',
+  './game.js?v=3d5b703f59d5',
+  './game-core.mjs?v=3d5b703f59d5',
+  './geometry.mjs?v=3d5b703f59d5',
+  './renderer.mjs?v=3d5b703f59d5',
+  './boy.mjs?v=3d5b703f59d5',
+  './arrival.mjs?v=3d5b703f59d5',
+  './outdoor.mjs?v=3d5b703f59d5',
+  './audio.mjs?v=3d5b703f59d5',
+  './hood.png?v=3d5b703f59d5'
 ];
 
 self.addEventListener('install', event => {

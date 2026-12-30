@@ -517,5 +517,7 @@ function frame(now){
   if(shouldKeepRunning(loopState()))rafId=requestAnimationFrame(frame);
   else pacer.reset();
 }
-sound.unlock();updateSound();updateSettings();updateContinueButton();wake(true);
+const unlockAudio=()=>{if(sound.enabled&&(!sound.context||sound.context.state!=='running'))sound.unlock();};
+for(const ev of ['touchstart','pointerdown','click','keydown'])window.addEventListener(ev,unlockAudio,{capture:true,passive:true});
+updateSound();updateSettings();updateContinueButton();wake(true);
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.protocol==='http:'))navigator.serviceWorker.register('./sw.js').catch(()=>{});

@@ -1,4 +1,4 @@
-import { STEP_TIME } from './game-core.mjs?v=9618507001ed';
+import { STEP_TIME } from './game-core.mjs?v=3d5b703f59d5';
 const TAU=Math.PI*2;
 // Decorative spring only: locomotion never waits for the fabric to settle.
 export class CloakSway {
@@ -77,7 +77,7 @@ export function idlePose(age=0,moving=false,emotion='shy',reduced=false){
 export function torchPose(time=0,wind=0,reduced=false){
   return {frame:reduced?0:Math.floor(time*(7+Math.max(0,wind)*2))%3,bend:reduced?0:Math.round(Math.max(0,Math.min(1,wind))*4*(.8+.2*Math.sin(time*2)))};
 }
-export function boyPose({time=0,motion=null,distance,emotion='shy',speed=0,reduced=false,climbing=true,idleAge=0,edge=false,seat=0,sleep=0}={}){
+export function boyPose({time=0,motion=null,distance,emotion='shy',speed=0,reduced=false,climbing=true,idleAge=0,edge=false,seat=0,sleep=0,rise=0}={}){
   const active=!!motion,t=motion?Math.max(0,Math.min(1,motion.elapsed/(motion.duration||STEP_TIME))):0;
   const dir=motion&&motion.to<motion.from?-1:1;
   const travelled=distance??(motion?Math.abs(motion.from)+(motion.to>=motion.from?1:-1)*t:0);
@@ -131,18 +131,34 @@ export function boyPose({time=0,motion=null,distance,emotion='shy',speed=0,reduc
     crouch:emotion==='scared'?2:0,eye:emotion==='scared'?'wide':emotion==='relieved'?'closed':'down',
     mouth:emotion==='scared'?'open':emotion==='relieved'?'sigh':'small'};
   const seated=active?0:Math.max(0,Math.min(1,seat)),asleep=seated*Math.max(0,Math.min(1,sleep));
+  const rising=!seated&&!reduced?Math.max(0,Math.min(1,rise)):0;
+  const benchMix=seated||rising;
   if(!reduced&&emotion==='shy'&&time%4.7>4.56)pose.eye='closed';
   if(edge)pose.rest={kind:'none',amount:0};
-  if(seated){
-    const mix=(a,b)=>Math.round(a+(b-a)*seated);
+  if(benchMix){
+    const ease=seated?seated:rising*rising;
+    const mix=(a,b)=>Math.round(a+(b-a)*ease);
     for(const [leg,dx] of [[near,0],[far,-6]])for(const [joint,target] of Object.entries({hip:{x:2+dx,y:-20},knee:{x:-8+dx,y:-17},ankle:{x:-10+dx,y:-14},foot:{x:-14+dx,y:-12}})){
       leg[joint]={x:mix(leg[joint].x,target.x),y:mix(leg[joint].y,target.y)};
     }
-    near.pitch=far.pitch=0;
-    pose.backArm={shoulder:{x:5,y:-34},elbow:{x:6,y:-26},hand:{x:2,y:-20}};
-    pose.rest={kind:'none',amount:0};pose.hem=Math.round(-3*seated);pose.lean=Math.round(-seated);pose.torsoTilt=0;pose.headBob=0;pose.crouch=0;
+    if(seated){
+      near.pitch=far.pitch=0;
+      pose.backArm={shoulder:{x:5,y:-34},elbow:{x:6,y:-26},hand:{x:2,y:-20}};
+      pose.rest={kind:'none',amount:0};pose.hem=Math.round(-3*seated);pose.lean=Math.round(-seated);pose.torsoTilt=0;pose.headBob=0;pose.crouch=0;
+    }else{
+      // Push-off stand-up transition: unbend knees, lean slightly forward, and press off the bench.
+      const push=Math.sin(rising*Math.PI);
+      pose.backArm={
+        shoulder:{x:5,y:-34},
+        elbow:{x:mix(pose.backArm.elbow.x,7),y:mix(pose.backArm.elbow.y,-26)},
+        hand:{x:mix(pose.backArm.hand.x,3),y:mix(pose.backArm.hand.y,-18)}
+      };
+      pose.lean-=Math.round(push*2);
+      pose.crouch+=Math.round(push*2);
+      pose.hem=mix(pose.hem,-2);
+    }
   }
-  pose.seatDrop=Math.round(seated*12);pose.headNod=Math.round(asleep*(2+(reduced?0:Math.sin(time*.7)*.7)));
+  pose.seatDrop=Math.round(benchMix*12);pose.headNod=Math.round(asleep*(2+(reduced?0:Math.sin(time*.7)*.7)));
   pose.sleep=asleep;if(asleep>.35){pose.eye='closed';pose.mouth='small';}
   return pose;
 }

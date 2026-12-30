@@ -1,7 +1,7 @@
-import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=9618507001ed';
-import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=9618507001ed';
-import { drawBoy, boyPose, deathPose, CloakSway, GaitBlend } from './boy.mjs?v=9618507001ed';
-export { ANGLE, RISE, projectStep } from './geometry.mjs?v=9618507001ed';
+import { BELL_INTERVAL, CRUMBLE_TIME, seeded, hazardsAround, hazardAt, hazardState, retractCount, retractGroupAt, pathElevation } from './game-core.mjs?v=3d5b703f59d5';
+import { ANGLE, RISE, WALK_RADIUS, MOUNT_RADIUS, SPEAR_HEIGHTS, projectStep, projectSurface, treadGeometry, carpetGeometry, windowGeometry, wallFeaturesAround, spearGeometry, towerZone, masonryZone, blendedMasonryZone, regionMix, torchWind, restLandingGeometry, landingDetails, constellationCount, visitorAppears, skyClouds, pathAngle, stairStyleAt, SkyFade, ScreenShake, quietMoment } from './geometry.mjs?v=3d5b703f59d5';
+import { drawBoy, boyPose, deathPose, CloakSway, GaitBlend } from './boy.mjs?v=3d5b703f59d5';
+export { ANGLE, RISE, projectStep } from './geometry.mjs?v=3d5b703f59d5';
 export const W = 240;
 const LIGHT = '#e5e3da', DARK = '#10100f';
 const BAYER = [0,48,12,60,3,51,15,63,32,16,44,28,35,19,47,31,8,56,4,52,11,59,7,55,40,24,36,20,43,27,39,23,2,50,14,62,1,49,13,61,34,18,46,30,33,17,45,29,10,58,6,54,9,57,5,53,42,26,38,22,41,25,37,21];
@@ -58,7 +58,7 @@ export class Renderer {
     this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:false});
     this.scene=document.createElement('canvas');this.g=this.scene.getContext('2d',{alpha:false,willReadFrequently:true});
     this.sky=document.createElement('canvas');this.skyG=this.sky.getContext('2d',{willReadFrequently:true});
-    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.gait=new GaitBlend();this.skyFade=new SkyFade();this.shakeState=new ScreenShake();this.skyAmount=0;
+    this.camera=0;this.H=400;this.safeTop=0;this.reduced=matchMedia('(prefers-reduced-motion: reduce)');this.cloak=new CloakSway();this.gait=new GaitBlend();this.skyFade=new SkyFade();this.shakeState=new ScreenShake();this.skyAmount=0;this.benchPose={stop:null,seat:0,time:null};
     this.ghostMasks=new Map();this.skyCache=null;
     this.lightX=new Float32Array(W);this.resize();
   }
@@ -77,7 +77,7 @@ export class Renderer {
     const style=getComputedStyle(document.getElementById('pause'));
     this.safeTop=Math.max(0,parseFloat(style.top)-7)*W/rect.width;
   }
-  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.gait.reset();this.skyFade.reset();this.shakeState.reset();this.skyAmount=0;}
+  reset(){this.echo=null;this.region=null;this.skyCache=null;this.camera=0;this.cloak.reset();this.gait.reset();this.skyFade.reset();this.shakeState.reset();this.skyAmount=0;this.benchPose={stop:null,seat:0,time:null};}
   shake(strength=1.5,duration=.18){this.shakeState.trigger(strength,duration);}
   ghostMask(level){
     let pattern=this.ghostMasks.get(level);
@@ -326,9 +326,13 @@ export class Renderer {
       if(tile&&age>.35){g.fillStyle='#fff';g.fillRect(Math.round(lip.x)-1,Math.round(lip.y)+3,1,2);}
     }
     if(group){
-      // Square inlaid seams identify the entire group while it is extended.
+      // Square inlaid seams + bright mechanical edge pins identify the entire group while extended.
       const mid=treadGeometry(n,this.camera,this.H,Math.min(extension,.45),this.game.layout);
-      pixelLine(g,mid.top[2],mid.top[3],'#333');
+      pixelLine(g,mid.top[2],mid.top[3],'#222');
+      pixelLine(g,{x:mid.top[2].x,y:mid.top[2].y-1},{x:mid.top[3].x,y:mid.top[3].y-1},'#eee');
+      if(extension>.25){
+        for(const p of [c,d]){g.fillStyle='#080808';g.fillRect(Math.round(p.x)-1,Math.round(p.y)-2,3,3);g.fillStyle='#eee';g.fillRect(Math.round(p.x),Math.round(p.y)-1,1,1);}
+      }
       if(state.warning){
         for(const p of [c,d]){g.fillStyle='#060606';g.fillRect(Math.round(p.x)-2,Math.round(p.y)-3,5,5);g.fillStyle='#fff';g.fillRect(Math.round(p.x)-1,Math.round(p.y)-2,2,2);}
       }
@@ -340,6 +344,27 @@ export class Renderer {
     }
     if(n%19===8&&!hazardAt(n,this.game.layout)&&!group){
       const p=this.point(n,82);poly(g,[[p.x-2,p.y],[p.x+3,p.y],[p.x+2,p.y-10],[p.x-2,p.y-11]],'#888','#141414');
+    }
+  }
+  retractSlot(n,group){
+    const p=this.point(n,MOUNT_RADIUS);if(!p.front||p.z<.15)return;
+    const g=this.g,state=hazardState('retract',group.n,this.game.time,this.game.layout);
+    const x=Math.round(p.x),y=Math.round(p.y),w=Math.max(5,Math.round(9*p.z));
+    // Recessed horizontal pocket in the stone wall where the moving stair slides in and out.
+    g.fillStyle='#050505';g.fillRect(x-w,y-2,w*2,10);
+    g.fillStyle=state.warning?'#fff':'#dcdcdc';
+    g.fillRect(x-w-1,y-3,w*2+2,1);g.fillRect(x-w-1,y+8,w*2+2,1);
+    g.fillRect(x-w-1,y-2,1,10);g.fillRect(x+w,y-2,1,10);
+    // Carved ◄► sliding-stair wall marking above the first, middle, and last step of the group.
+    if(n===group.n||n===group.n+group.count-1||n===group.n+Math.floor(group.count/2)){
+      const my=y-15;
+      g.fillStyle='#070707';g.fillRect(x-6,my-4,13,9);
+      g.fillStyle=state.warning?'#fff':'#dedede';
+      g.fillRect(x-6,my-4,13,1);g.fillRect(x-6,my+4,13,1);
+      // Left arrow ◄ and right arrow ►
+      g.fillRect(x-4,my,1,1);g.fillRect(x-3,my-1,1,3);g.fillRect(x-2,my-2,1,5);
+      g.fillRect(x+4,my,1,1);g.fillRect(x+3,my-1,1,3);g.fillRect(x+2,my-2,1,5);
+      if(state.warning){g.fillStyle='#fff';g.fillRect(x,my-1,1,3);}
     }
   }
   arch(n,variant='worn'){
@@ -785,9 +810,24 @@ export class Renderer {
   }
   traveller(hazards){
     const game=this.game,rest=game.benchRest,p=this.point(game.position),reduced=this.reduced.matches;
-    if(rest.seat){
+    let rise=0;
+    if(rest.seat>0){
+      this.benchPose={stop:rest.stop,seat:rest.seat,time:game.time};
       const target=restLandingGeometry(rest.stop,this.camera,this.H).seated;
       p.x+=(target.x-p.x)*rest.seat;p.y+=(target.y-p.y)*rest.seat;
+    }else if(this.benchPose.seat>0){
+      if(reduced||game.death||this.benchPose.stop===null){
+        this.benchPose={stop:null,seat:0,time:game.time};
+      }else{
+        const dt=this.benchPose.time===null||game.time<this.benchPose.time?0:Math.min(.08,game.time-this.benchPose.time);
+        this.benchPose.time=game.time;
+        this.benchPose.seat=Math.max(0,this.benchPose.seat-dt/.28);
+        rise=this.benchPose.seat;
+        if(rise>0){
+          const ease=rise*rise,target=restLandingGeometry(this.benchPose.stop,this.camera,this.H).seated;
+          p.x+=(target.x-p.x)*ease;p.y+=(target.y-p.y)*ease;
+        }
+      }
     }
     const edge=hazards.some(({kind,n})=>{
       if(kind!=='retract')return false;
@@ -796,7 +836,7 @@ export class Renderer {
     });
     const fall=deathPose(game.death,game.deathAge,reduced);
     const options={x:p.x+fall.x,y:p.y+fall.y,skin:game.skin||'traveller',deathState:game.death?fall:null,motion:game.visualMotion,distance:game.gaitDistance,
-      climbing:!game.resting,seat:rest.seat,sleep:rest.sleep,time:game.time,edge,idleAge:game.death?0:game.idleAge,
+      climbing:!game.resting,seat:rest.seat,sleep:rest.sleep,rise,time:game.time,edge,idleAge:game.death?0:game.idleAge,
       torchWind:torchWind(game.position,game.time,this.features),emotion:game.death?'scared':game.emotion,
       speed:game.movementSpeed,cloakSway:this.cloak.update(game.time,game.movementSpeed,reduced),reduced};
     options.pose=this.gait.smooth(boyPose(options),options);
@@ -995,6 +1035,10 @@ export class Renderer {
       else if(feature.kind==='statue')this.galleryStatue(feature.n,feature.variant);
       else if(['mural','sconce','sealed'].includes(feature.kind))this.wallStory(feature.n,feature.kind);
       else this.window(feature.n,feature.kind,feature.variant);
+    }
+    for(let n=to;n>=from;n--){
+      const group=this.game.practice?(this.game.practice.kind==='retract'&&n>=this.game.practice.n&&n<this.game.practice.n+retractCount(this.game.practice.n,this.game.layout)?{n:this.game.practice.n,count:retractCount(this.game.practice.n,this.game.layout)}:null):retractGroupAt(n,this.game.layout);
+      if(group)this.retractSlot(n,group);
     }
     const front=[];
     for(let n=to;n>=from;n--)if(this.point(n).front)front.push({n,z:this.point(n).z,kind:'stair'});

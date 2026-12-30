@@ -108,3 +108,12 @@ test('all twelve skins render cleanly in both live and flat shadow modes without
     assert.ok(new Set(counts.values()).size>=8,'skins have distinct geometry');
   }finally{globalThis.document=prev;}
 });
+test('rising from the rest bench smoothly unbends knees and opens eyes immediately',()=>{
+  const midRise=boyPose({motion:{from:102,to:103,elapsed:.05,duration:.22},rise:.6,time:20});
+  const standing=boyPose({motion:{from:102,to:103,elapsed:.05,duration:.22},rise:0,time:20});
+  assert.ok(midRise.seatDrop>0&&midRise.seatDrop<12);
+  assert.equal(midRise.sleep,0);
+  assert.notEqual(midRise.eye,'closed');
+  assert.notDeepEqual(midRise.near.foot,standing.near.foot);
+  assert.equal(boyPose({motion:{from:102,to:103,elapsed:.05,duration:.22},rise:.6,reduced:true}).seatDrop,0);
+});

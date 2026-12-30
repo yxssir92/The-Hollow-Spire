@@ -52,7 +52,13 @@ export class Soundscape {
         // Keep a buffer only for brief footfalls and moving stone. No looping noise,
         // fire hiss or always-on background source is started.
       }
-      this.context.resume().catch(()=>{});this.apply();
+      if(this.context.state==='suspended'||this.context.state==='interrupted'){
+        this.context.resume?.().catch(()=>{});
+        if(this.master)this.master.gain.setValueAtTime?.(this.enabled&&!this.paused?.36:0,this.context.currentTime);
+      }else{
+        this.context.resume?.().catch(()=>{});
+      }
+      this.apply();
     }catch{/* Unavailable audio must not interrupt the game. */}
   }
   apply(){if(this.master)this.master.gain.setTargetAtTime(this.enabled&&!this.paused ? .36 : 0,this.context.currentTime,.035);}
