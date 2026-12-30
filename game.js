@@ -172,6 +172,7 @@ function renderSkinPicker(){
   }
 }
 function openSkins(from){
+  $('logo')?.classList.add('revealed');
   skinReturnTo=from;previewSkin=selectedSkin;
   $(from).hidden=true;$('skin-picker').hidden=false;$('pause').disabled=true;
   canvas.parentElement.classList.add('menu-open');
@@ -251,7 +252,7 @@ function pause(){
   }
 }
 function request(direction){
-  if(paused)return;
+  if(paused||!$('skin-picker').hidden||!$('settings-picker').hidden||!$('practice-picker').hidden)return;
   if(arrival.phase==='title'&&!game.practice)startApproach();
   sound.unlock();
   if(inside()&&game.phase==='playing')game.requestStep(direction);
@@ -362,7 +363,8 @@ for(const channel of ['music','effects']){
   });
   $(`${channel}-volume`).addEventListener('change',saveSettings);
 }
-$('ending').addEventListener('click',retry);
+$('ending').addEventListener('click',e=>{if(e.target===$('ending')&&$('card-preview').hidden)retry();});
+$('logo')?.addEventListener('animationend',()=>$('logo').classList.add('revealed'),{once:true});
 canvas.addEventListener('pointerdown',e=>{
   if(pointer!==null||paused||!$('skin-picker').hidden||game.phase==='dying'||(!game.practice&&arrival.phase==='gate'))return;
   e.preventDefault();sound.unlock();updateSound();
@@ -390,9 +392,12 @@ window.addEventListener('keydown',e=>{
   if(e.target.closest?.('button')&&(key==='enter'||key===' '))return;
   if(['arrowright','arrowleft','d','a',' ','escape','enter'].includes(key))e.preventDefault();
   if(e.repeat)return;
-  if(key===' '||key==='escape'){pause();return;}
+  if(key===' '||key==='escape'){
+    if(key===' '&&!$('ending').hidden&&$('skin-picker').hidden){retry();return;}
+    pause();return;
+  }
   if(key==='enter'&&arrival.phase==='title'&&!game.practice&&$('skin-picker').hidden){daily=null;startApproach();return;}
-  if(key==='enter'&&(game.phase==='dead'||game.phase==='complete')){retry();return;}
+  if(key==='enter'&&!$('ending').hidden&&$('skin-picker').hidden){retry();return;}
   if(key==='arrowright'||key==='d')request(1);
   if(key==='arrowleft'||key==='a')request(-1);
 });
