@@ -1,10 +1,10 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=5c7f8d6ea565';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=5c7f8d6ea565';
-import { drawBoy } from './boy.mjs?v=5c7f8d6ea565';
-import { Renderer, scoreCard } from './renderer.mjs?v=5c7f8d6ea565';
-import { Soundscape } from './audio.mjs?v=5c7f8d6ea565';
-import { Arrival } from './arrival.mjs?v=5c7f8d6ea565';
-import { Outdoor } from './outdoor.mjs?v=5c7f8d6ea565';
+import { dailyTower, Game, SwipeGesture, FramePacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=a1f858d461c4';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=a1f858d461c4';
+import { drawBoy } from './boy.mjs?v=a1f858d461c4';
+import { Renderer, scoreCard } from './renderer.mjs?v=a1f858d461c4';
+import { Soundscape } from './audio.mjs?v=a1f858d461c4';
+import { Arrival } from './arrival.mjs?v=a1f858d461c4';
+import { Outdoor } from './outdoor.mjs?v=a1f858d461c4';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
@@ -21,7 +21,7 @@ try{const value=Number(localStorage.getItem('nachtwendel-best'));best=Number.isS
 const SKIN_KEY='hollow-skin-v1',FEATS_KEY='hollow-feats-v1';
 let feats=normalizeFeats();
 try{feats=normalizeFeats(JSON.parse(localStorage.getItem(FEATS_KEY)));}catch{}
-let selectedSkin='traveller',previewSkin='traveller',skinReturnTo='intro';
+let selectedSkin='traveller',previewSkin='traveller',skinReturnTo='intro',recentUnlock=null;
 try{selectedSkin=normalizeSkin(localStorage.getItem(SKIN_KEY),best,feats);}catch{}
 previewSkin=selectedSkin;mainGame.skin=lessonGame.skin=selectedSkin;
 function saveFeats(){try{localStorage.setItem(FEATS_KEY,JSON.stringify(feats));}catch{}}
@@ -173,7 +173,7 @@ function renderSkinPicker(){
 }
 function openSkins(from){
   $('logo')?.classList.add('revealed');
-  skinReturnTo=from;previewSkin=selectedSkin;
+  skinReturnTo=from;previewSkin=from==='ending'&&recentUnlock?recentUnlock:selectedSkin;
   $(from).hidden=true;$('skin-picker').hidden=false;$('pause').disabled=true;
   canvas.parentElement.classList.add('menu-open');
   renderSkinPicker();haptic('selection');
@@ -264,15 +264,20 @@ function command(input){
   if(inside()&&game.phase==='playing')game.dragBy(input.delta,input.speed);
 }
 function end(){
-  $('share-score').hidden=!!game.practice;$('save-card').hidden=true;$('card-preview').hidden=true;$('share-status').textContent='';$('skin-unlock').hidden=true;
+  $('share-score').hidden=!!game.practice;$('save-card').hidden=true;$('card-preview').hidden=true;$('share-status').textContent='';$('skin-unlock').hidden=true;recentUnlock=null;
   finished=true;$('pause').hidden=true;$('pause').disabled=true;updateHud();endDragging();
+  const skinsBtn=$('skins-ending');skinsBtn.classList.remove('has-unlock');
   if(game.practice){
     const success=game.phase==='complete';
     const unlocked=success?recordFeat(f=>{if(!f.practiceLessons.includes(game.practice.kind))f.practiceLessons.push(game.practice.kind);},false):[];
     $('cause').textContent=success?'A little braver.':deathDetails(game.death).title;
     $('result').textContent=success?'Lesson complete.':'Try this obstacle again.';
     $('best').textContent=`Practice · ${game.practice.label}`;$('reflection').hidden=true;
-    if(unlocked.length){$('skin-unlock').textContent=`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`;$('skin-unlock').hidden=false;}
+    if(unlocked.length){
+      recentUnlock=unlocked[0].id;
+      $('skin-unlock').textContent=`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`;$('skin-unlock').hidden=false;
+      skinsBtn.hidden=false;skinsBtn.textContent='Cloaks · New';skinsBtn.classList.add('has-unlock');
+    }else skinsBtn.hidden=true;
     $('advice').textContent=success?game.practice.success:game.practice.hint;
     $('restart').textContent='Repeat lesson';$('next-lesson').hidden=!success;$('leave-practice').hidden=false;$('ending-note').textContent='Practice does not affect your best.';
     $('ending').hidden=false;canvas.parentElement.classList.add('menu-open');$('hint').textContent='';sound.setPaused(true);return;
@@ -295,10 +300,13 @@ function end(){
   $('cause').textContent=details.title;
   $('result').textContent=`${game.highest} ${game.highest===1?'step':'steps'}.`;
   $('best').textContent=daily?`Daily tower · ${daily.day} UTC · Best ${Math.max(previousBest,game.highest)}`:record?`New best: ${best}`:`Best: ${best}`;
+  skinsBtn.hidden=false;
   if(unlocked.length){
+    recentUnlock=unlocked[0].id;
     $('skin-unlock').textContent=`Cloak unlocked: ${unlocked.map(s=>s.name).join(', ')}`;
     $('skin-unlock').hidden=false;
-  }
+    skinsBtn.textContent='Cloaks · New';skinsBtn.classList.add('has-unlock');
+  }else skinsBtn.textContent='Cloaks';
   $('reflection').hidden=false;$('reflection').textContent=runReflection(game.highest,previousBest);
   $('advice').textContent=details.advice;
   $('restart').textContent='Try again';$('next-lesson').hidden=true;$('leave-practice').hidden=true;$('ending-note').textContent='One tap. Another ascent.';
@@ -308,6 +316,7 @@ $('continue-run').addEventListener('click',e=>{e.stopPropagation();resumeSavedRu
 $('daily').addEventListener('click',e=>{e.stopPropagation();daily=dailyTower();startApproach();});
 $('skins-intro').addEventListener('click',e=>{e.stopPropagation();openSkins('intro');});
 $('skins-menu').addEventListener('click',e=>{e.stopPropagation();openSkins('menu');});
+$('skins-ending').addEventListener('click',e=>{e.stopPropagation();openSkins('ending');});
 $('skin-back').addEventListener('click',e=>{e.stopPropagation();closeSkins();});
 $('skin-picker').addEventListener('click',e=>e.stopPropagation());
 $('share-score').addEventListener('click',async e=>{

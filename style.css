@@ -80,6 +80,7 @@ h2{font:normal 27px/1.1 Georgia,serif;margin:0 0 16px}
 .panel .skin-grid button.previewing:not(.active){border-color:var(--light);color:var(--light)}
 .skin-meta{font-size:8px;letter-spacing:.3px;opacity:.85}
 .skin-unlock{padding:7px 9px;margin:8px 0;border:1px dashed var(--light);border-radius:10px;font-size:9px;letter-spacing:.4px}
+#skins-ending.has-unlock{border-style:dashed;border-color:var(--light);font-weight:bold}
 #save-card{display:block;color:var(--light);padding:12px;margin-top:10px;border:1px dashed var(--light);border-radius:12px;font-size:10px;text-decoration:none}
 #card-preview{display:block;width:100%;max-width:168px;height:auto;margin:10px auto 0;border:1px solid var(--light);border-radius:12px;image-rendering:pixelated}
 #share-status{font-size:10px;margin:10px 0 0}
