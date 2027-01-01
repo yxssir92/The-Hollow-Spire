@@ -6,6 +6,22 @@ export const STEP_TIME = .22;
 export const GHOST_STILL_TIME = .85;
 export const FRAME_INTERVAL_60 = 14.5;
 export const FRAME_INTERVAL_30 = 30;
+export const INTERSTITIAL_RUN_CADENCE = 3;
+export const INTERSTITIAL_MIN_PLAY_SECONDS = 45;
+export class AdPacer {
+  constructor(){this.reset();}
+  reset(){this.runsSinceAd=0;this.playSecondsSinceAd=0;}
+  recordRun(playSeconds=0,{practice=false}={}){
+    if(practice)return;
+    this.runsSinceAd++;
+    this.playSecondsSinceAd+=Math.max(0,Number.isFinite(playSeconds)?playSeconds:0);
+  }
+  shouldShow({adsRemoved=false,practice=false}={}){
+    if(practice||adsRemoved)return false;
+    return this.runsSinceAd>=INTERSTITIAL_RUN_CADENCE&&this.playSecondsSinceAd>=INTERSTITIAL_MIN_PLAY_SECONDS;
+  }
+  markShown(){this.runsSinceAd=0;this.playSecondsSinceAd=0;}
+}
 export class FramePacer {
   constructor(){this.reset();}
   reset(){this.last=null;}
@@ -301,6 +317,7 @@ export function normalizeSavedRun(raw,todayDay=null){
     v:1,seed:raw.seed>>>0,daily,position:raw.position,highest:raw.highest,time:raw.time,
     milestone:Number.isSafeInteger(raw.milestone)&&raw.milestone>=0?raw.milestone:0,
     recordPassed:Boolean(raw.recordPassed),
+    revived:Boolean(raw.revived),
     announced:keyList(raw.announced,80),
     passedSpears:intList(raw.passedSpears,40),
     visitedFigures:intList(raw.visitedFigures,20),
@@ -347,7 +364,18 @@ export class Game {
     this.encounter=null;this.events=[];this.announced=new Set();this.death=null;this.deathAge=0;
     this.reliefUntil=0;this.passedSpears=new Set();this.visitedFigures=new Set();this.dragSpeed=0;this.gaitDistance=0;
     this.bestScore=Number.isFinite(best)?Math.max(0,best):0;this.recordAt=null;this.milestoneAt=null;this.milestone=0;this.daily=null;
-    this.practice=null;this.minPosition=0;this.maxPosition=Infinity;this.idleAge=0;
+    this.practice=null;this.minPosition=0;this.maxPosition=Infinity;this.idleAge=0;this.revived=false;
+  }
+  canRevive(){return !this.practice&&!this.revived&&this.phase==='dead'&&this.highest>=5;}
+  revive(){
+    if(!this.canRevive())return false;
+    let safe=Math.max(this.minPosition,Math.floor(this.position)-1);
+    while(safe>this.minPosition&&(hazardAt(safe,this.layout)||retractGroupAt(safe,this.layout)))safe--;
+    this.position=safe;this.segment=safe;this.motion=null;this.queued=0;this.dragging=false;this.dragPose=null;this.dragMovingUntil=0;this.dragSpeed=0;
+    this.death=null;this.deathAge=0;this.encounter=null;this.crumbling.clear();
+    for(const [n,ghost] of this.ghosts)if(Math.abs(n-safe)<=6)ghost.state='cleared';
+    this.directCamera=true;this.idleAge=0;this.revived=true;this.phase='playing';
+    return true;
   }
   startPractice(kind){
     const lesson=PRACTICE_LESSONS[kind];if(!lesson)return false;
@@ -360,7 +388,7 @@ export class Game {
       v:1,seed:this.layout.seed,
       daily:daily?{day:daily.day,seed:daily.seed}:null,
       position:this.position,highest:this.highest,time:this.time,
-      milestone:this.milestone,recordPassed:this.recordAt!==null,
+      milestone:this.milestone,recordPassed:this.recordAt!==null,revived:this.revived,
       announced:[...this.announced].slice(-60),
       passedSpears:[...this.passedSpears].slice(-30),
       visitedFigures:[...this.visitedFigures],
@@ -380,6 +408,7 @@ export class Game {
     this.time=data.time;
     this.milestone=data.milestone;
     this.recordAt=data.recordPassed?-99:null;
+    this.revived=Boolean(data.revived);
     this.announced=new Set(data.announced);
     this.passedSpears=new Set(data.passedSpears);
     this.visitedFigures=new Set(data.visitedFigures);

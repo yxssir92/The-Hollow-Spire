@@ -127,6 +127,11 @@
           <label class="volume" for="music-volume"><span>Music <output id="music-level" for="music-volume">100%</output></span><input id="music-volume" type="range" min="0" max="100" step="5" value="100"></label>
           <label class="volume" for="effects-volume"><span>Effects <output id="effects-level" for="effects-volume">100%</output></span><input id="effects-volume" type="range" min="0" max="100" step="5" value="100"></label>
         </div>
+        <div id="iap-group" class="iap-group" hidden>
+          <button id="remove-ads" type="button">Remove ads</button>
+          <button id="restore-purchases" type="button">Restore purchase</button>
+          <p id="iap-status" class="iap-status" role="status"></p>
+        </div>
         <button id="settings-back" class="back-btn" aria-label="Back"><svg class="back-arrow" viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><polygon points="10.5,1.5 2.5,7 10.5,12.5" fill="currentColor"/></svg></button>
         <small>Effects include footsteps, traps and wind.</small>
       </div>
@@ -146,7 +151,7 @@
       </div>
     </section>
     <section id="ending" class="modal" hidden aria-label="Run ended">
-      <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="skin-unlock" class="skin-unlock" hidden></p><p id="reflection"></p><p id="advice"></p><button id="restart">Try again</button><button id="share-score">Share score</button><button id="skins-ending" hidden>Cloaks</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><button id="title-ending">Title screen</button><small id="ending-note">One tap. Another ascent.</small></div>
+      <div class="panel"><span id="cause"></span><h2 id="result">0 steps.</h2><p id="best"></p><p id="skin-unlock" class="skin-unlock" hidden></p><p id="reflection"></p><p id="advice"></p><button id="revive" class="revive-btn" hidden>Revive · Watch ad</button><button id="restart">Try again</button><button id="share-score">Share score</button><button id="skins-ending" hidden>Cloaks</button><p id="share-status" role="status"></p><img id="card-preview" hidden alt="Score card preview"><a id="save-card" hidden download="hollow-spire.png">Save score card</a><button id="next-lesson" hidden>Next lesson</button><button id="leave-practice" hidden>Return to run</button><button id="title-ending">Title screen</button><small id="ending-note">One tap. Another ascent.</small></div>
     </section>
   </main>
   <script type="module" src="game.js"></script>

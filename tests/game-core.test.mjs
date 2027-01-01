@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Game, SwipeGesture, FramePacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
+import { Game, SwipeGesture, FramePacer, AdPacer, FRAME_INTERVAL_60, FRAME_INTERVAL_30, frameInterval, shouldKeepRunning, DRAG_STEP_WIDTH, STEP_TIME, GHOST_STILL_TIME, BELL_INTERVAL, SPEAR_PERIOD, hazardAt, hazardState, hazardsAround, spearMotionEvents, trapSpeed, seeded, retractGroupAt, retractCount, RETRACT_PERIOD, stoneMotionEvents, deathDetails, SWIPE_SENSITIVITY, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, normalizeSettings, normalizeSavedRun, PRACTICE_LESSONS, runReflection, restStopsAround, restAreaAt, nearRestArea, pathElevation } from '../game-core.mjs';
 import { projectStep, ANGLE, RISE, INNER_RADIUS, OUTER_RADIUS, treadGeometry, windowGeometry, spearGeometry, wallFeaturesAround, towerZone, torchWind, REST_RADIUS, restLandingGeometry, carpetGeometry } from '../geometry.mjs';
 import { boyPose, CloakSway, idlePose, torchPose } from '../boy.mjs';
 import { melodyAt, MELODY, BEAT_TIME, spearVolume, Soundscape } from '../audio.mjs';
@@ -658,4 +658,28 @@ test('skins unlock cleanly at personal-best milestones and special tower feats w
     assert.equal(normalizeSkin(id,0,fAll),id);
   }
   assert.deepEqual(newlyUnlockedSkins(0,0,f0,normalizeFeats({sleep:true})).map(s=>s.id),['mothborn']);
+});
+
+test('ad pacer gates interstitials by run count, play time and adsRemoved, and revive works safely once per run',()=>{
+  const ads=new AdPacer();
+  // Short runs never trigger an interstitial even after 3 deaths.
+  for(let i=0;i<3;i++)ads.recordRun(10);
+  assert.equal(ads.shouldShow(),false);
+  // Once cumulative play time reaches 45s across 3+ runs, interstitial is eligible unless ads are removed or in practice.
+  ads.recordRun(20);
+  assert.equal(ads.shouldShow(),true);
+  assert.equal(ads.shouldShow({adsRemoved:true}),false);
+  assert.equal(ads.shouldShow({practice:true}),false);
+  ads.markShown();
+  assert.equal(ads.shouldShow(),false);
+  // Revive works once per real run (at step >= 5), places the player on a guaranteed safe step, and persists across autosave.
+  const g=new Game({seed:777});g.reset(0);
+  g.position=g.segment=g.highest=12;g.phase='dead';g.death='spear';
+  assert.equal(g.canRevive(),true);
+  assert.equal(g.revive(),true);
+  assert.equal(g.phase,'playing');assert.equal(g.death,null);assert.equal(g.revived,true);
+  assert.equal(hazardAt(g.position,g.layout),null);assert.equal(retractGroupAt(g.position,g.layout),null);
+  const snap=g.exportRun();assert.equal(snap.revived,true);
+  const restored=new Game();restored.restoreRun(snap,0);restored.phase='dead';
+  assert.equal(restored.canRevive(),false,'revived state persists across autosave');
 });
