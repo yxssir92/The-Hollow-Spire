@@ -4,7 +4,8 @@ from hashlib import sha256
 import re
 ROOT = Path(__file__).resolve().parent
 DEST = ROOT / 'public'
-ASSETS = ('index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png')
+ASSETS = ('index.html', 'manifest.webmanifest', 'sw.js', 'style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png', 'privacy.html', 'support.html', 'app-ads.txt')
+PASSTHROUGH = ('hood.png', 'privacy.html', 'support.html', 'app-ads.txt')
 VERSIONED = ('style.css', 'game.js', 'game-core.mjs', 'geometry.mjs', 'renderer.mjs', 'boy.mjs', 'arrival.mjs', 'outdoor.mjs', 'audio.mjs', 'hood.png')
 if DEST.is_symlink():
     raise RuntimeError('Public output must not be a symlink')
@@ -18,7 +19,7 @@ for filename in ASSETS:
     target = DEST / filename
     if source.is_symlink() or target.is_symlink():
         raise RuntimeError('Game assets must be ordinary files')
-    if filename == 'hood.png':
+    if filename in PASSTHROUGH:
         target.write_bytes(source.read_bytes())
         continue
     text = source.read_text().replace('__VERSION__', version)

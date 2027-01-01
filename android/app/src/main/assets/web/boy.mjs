@@ -1,4 +1,4 @@
-import { STEP_TIME } from './game-core.mjs?v=abc3d5cf44a5';
+import { STEP_TIME } from './game-core.mjs?v=61098f43fad0';
 const TAU=Math.PI*2;
 // Decorative spring only: locomotion never waits for the fabric to settle.
 export class CloakSway {

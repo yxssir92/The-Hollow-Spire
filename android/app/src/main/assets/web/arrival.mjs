@@ -1,4 +1,4 @@
-import { STEP_TIME } from './game-core.mjs?v=abc3d5cf44a5';
+import { STEP_TIME } from './game-core.mjs?v=61098f43fad0';
 export const APPROACH_LENGTH=6,APPROACH_SPEED=1.4;
 export class Arrival {
   constructor(){this.reset();}
