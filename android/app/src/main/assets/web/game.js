@@ -1,10 +1,10 @@
-import { dailyTower, Game, SwipeGesture, FramePacer, AdPacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=61098f43fad0';
-import { footstepEnvironment, towerZone } from './geometry.mjs?v=61098f43fad0';
-import { drawBoy } from './boy.mjs?v=61098f43fad0';
-import { Renderer, scoreCard } from './renderer.mjs?v=61098f43fad0';
-import { Soundscape } from './audio.mjs?v=61098f43fad0';
-import { Arrival } from './arrival.mjs?v=61098f43fad0';
-import { Outdoor } from './outdoor.mjs?v=61098f43fad0';
+import { dailyTower, Game, SwipeGesture, FramePacer, AdPacer, frameInterval, shouldKeepRunning, deathDetails, normalizeSettings, normalizeSavedRun, SKINS, normalizeFeats, isSkinUnlocked, skinRequirement, normalizeSkin, newlyUnlockedSkins, PRACTICE_LESSONS, runReflection } from './game-core.mjs?v=04c1957ef44d';
+import { footstepEnvironment, towerZone } from './geometry.mjs?v=04c1957ef44d';
+import { drawBoy } from './boy.mjs?v=04c1957ef44d';
+import { Renderer, scoreCard } from './renderer.mjs?v=04c1957ef44d';
+import { Soundscape } from './audio.mjs?v=04c1957ef44d';
+import { Arrival } from './arrival.mjs?v=04c1957ef44d';
+import { Outdoor } from './outdoor.mjs?v=04c1957ef44d';
 
 const $=id=>document.getElementById(id),canvas=$('world');
 const mainGame=new Game(),lessonGame=new Game(),renderer=new Renderer(canvas),sound=new Soundscape(),gesture=new SwipeGesture();
