@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Hollow Spire — Store Screenshot Generator</title>
+<style>
+  :root {
+    --bg: #0c0c0b;
+    --panel: #161614;
+    --ink: #efede8;
+    --muted: #9c9990;
+    --line: rgba(239, 237, 232, 0.16);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 28px 24px 64px;
+  }
+  header {
+    max-width: 1280px;
+    margin: 0 auto 24px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 18px;
+  }
+  h1 {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-weight: 500;
+    font-size: 1.7rem;
+  }
+  .sub { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  button, select {
+    background: var(--panel);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 9px 14px;
+    font: inherit;
+    cursor: pointer;
+  }
+  button.primary {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+    font-weight: 600;
+  }
+  button:hover { opacity: 0.9; }
+  .grid {
+    max-width: 1280px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 20px;
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card canvas {
+    width: 100%;
+    height: auto;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    image-rendering: pixelated;
+    display: block;
+  }
+  .card-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+  .card-title { font-size: 0.85rem; color: var(--muted); }
+  /* Hidden scratch elements required by Renderer & Outdoor constructors */
+  #scratch-stage {
+    position: fixed;
+    left: -9999px;
+    top: 0;
+    width: 390px;
+    height: 844px;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  #pause { position: fixed; top: 18px; }
+  #game-stage { width: 390px; height: 844px; display: block; }
+  #logo { width: 320px; height: 120px; }
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>The Hollow Spire — Store Screenshot Generator</h1>
+      <div class="sub">Renders pixel-sharp App Store (1290&times;2796) and Google Play (1080&times;1920) PNGs from the live game engine.</div>
+    </div>
+    <div class="controls">
+      <select id="format">
+        <option value="ios">iOS 6.7&Prime; (1290 &times; 2796)</option>
+        <option value="android">Android Play Store (1080 &times; 1920)</option>
+      </select>
+      <select id="lang">
+        <option value="en">English</option>
+        <option value="de">Deutsch</option>
+      </select>
+      <button id="download-all" class="primary">Download All 5 PNGs</button>
+      <button id="download-both">Download EN + DE (10 PNGs)</button>
+    </div>
+  </header>
+
+  <main class="grid" id="grid"></main>
+
+  <div id="scratch-stage">
+    <div id="pause"></div>
+    <canvas id="logo"></canvas>
+    <canvas id="game-stage"></canvas>
+  </div>
+
+  <script type="module">
+    import { Game, SKINS } from '../game-core.mjs';
+    import { Renderer } from '../renderer.mjs';
+    import { Outdoor } from '../outdoor.mjs';
+    import { Arrival } from '../arrival.mjs';
+    import { drawBoy } from '../boy.mjs';
+
+    const FORMATS = {
+      ios: { w: 1290, h: 2796, label: 'ios-67' },
+      android: { w: 1080, h: 1920, label: 'android-play' },
+    };
+
+    const COPY = {
+      en: [
+        { id: '01-climb', kicker: 'ONE-THUMB PRECISION', title: 'CLIMB THE\nHOLLOW SPIRE', sub: 'A 1-bit monochrome spiral tower lit only by your torch.' },
+        { id: '02-gate', kicker: 'LIVING ASCII ART', title: 'STEP INTO\nTHE DARK', sub: 'Dynamic torchlight, shifting shadows & weathered stone.' },
+        { id: '03-regions', kicker: '7 HAUNTED REGIONS', title: 'ENDLESS\nASCENT', sub: 'From the Forgotten Halls to the Frozen Stair & Void.' },
+        { id: '04-rest', kicker: 'BREATHE & WATCH', title: 'DISCOVER\nITS SECRETS', sub: 'Rest benches, moonlit windows & rare hooded visitors.' },
+        { id: '05-cloaks', kicker: '12 UNLOCKABLE CLOAKS', title: 'EARN YOUR\nSHROUD', sub: 'Unlock every cloak through milestones & hidden feats.' },
+      ],
+      de: [
+        { id: '01-climb', kicker: 'STEUERUNG MIT EINEM DAUMEN', title: 'ERKLIMME\nDEN TURM', sub: 'Ein monochromer 1-Bit-Spiralturm im Schein deiner Fackel.' },
+        { id: '02-gate', kicker: 'LIVING ASCII GRAFIK', title: 'TRITT DURCH\nDAS TOR', sub: 'Dynamisches Fackellicht, Schatten & verwitterter Stein.' },
+        { id: '03-regions', kicker: '7 VERSCHIEDENE REGIONEN', title: 'ENDLOSER\nAUFSTIEG', sub: 'Von den Forgotten Halls bis zur Frozen Stair & Leere.' },
+        { id: '04-rest', kicker: 'RUHEBÄNKE & GEHEIMNISSE', title: 'ENTDECKE\nDIE STILLE', sub: 'Mondlicht, vergessene Zeichen & seltene Begegnungen.' },
+        { id: '05-cloaks', kicker: '12 FREISCHALTBARE MÄNTEL', title: 'SCHALTE\nALLE FREI', sub: 'Durch Höhen-Meilensteine und geheime Taten im Turm.' },
+      ],
+    };
+
+    const stage = document.getElementById('game-stage');
+    const renderer = new Renderer(stage);
+    const outdoor = new Outdoor(stage);
+    outdoor.resize();
+
+    function captureTowerScene({ step, time = 4.2, skin = 'traveller', moving = true, seat = 0 }) {
+      const game = new Game({ seed: 20270101, skin });
+      game.phase = 'playing';
+      game.position = step;
+      game.highest = step;
+      game.time = time;
+      game.stepCount = Math.floor(step);
+      if (moving) {
+        game.motion = { from: step - 1, to: step, elapsed: 0.11, duration: 0.22 };
+      }
+      if (seat > 0) {
+        game.idleTime = 4.2;
+      }
+      renderer.reset();
+      renderer.camera = step;
+      renderer.draw(game, 0.016, false, 0);
+      const copy = document.createElement('canvas');
+      copy.width = stage.width;
+      copy.height = stage.height;
+      copy.getContext('2d').drawImage(stage, 0, 0);
+      return copy;
+    }
+
+    function captureOutdoorScene() {
+      const arrival = new Arrival();
+      arrival.time = 3.4;
+      outdoor.reset();
+      outdoor.draw(arrival, 'traveller');
+      const copy = document.createElement('canvas');
+      copy.width = stage.width;
+      copy.height = stage.height;
+      copy.getContext('2d').drawImage(stage, 0, 0);
+      return copy;
+    }
+
+    function captureCloaksShowcase() {
+      const cw = stage.width;
+      const ch = stage.height;
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      const g = c.getContext('2d');
+      g.imageSmoothingEnabled = false;
+      g.fillStyle = '#10100f';
+      g.fillRect(0, 0, cw, ch);
+
+      // Subtle 1-bit pixel starfield background
+      g.fillStyle = '#2d2d2a';
+      for (let i = 0; i < 90; i++) {
+        const sx = (i * 53 + 17) % cw;
+        const sy = (i * 97 + 29) % ch;
+        g.fillRect(sx, sy, 1, 1);
+      }
+
+      const featured = ['traveller', 'pilgrim', 'knight', 'plague', 'mothborn', 'sovereign'];
+      const cols = 2;
+      const cardW = 104;
+      const cardH = 112;
+      const gapX = 12;
+      const gapY = 14;
+      const startX = Math.round((cw - (cols * cardW + gapX)) / 2);
+      const startY = Math.round((ch - (3 * cardH + 2 * gapY)) / 2) + 4;
+
+      featured.forEach((skinId, idx) => {
+        const skin = SKINS.find(s => s.id === skinId) || SKINS[0];
+        const col = idx % cols;
+        const row = Math.floor(idx / cols);
+        const x = startX + col * (cardW + gapX);
+        const y = startY + row * (cardH + gapY);
+
+        g.fillStyle = '#181816';
+        g.fillRect(x, y, cardW, cardH);
+        g.strokeStyle = 'rgba(239,237,232,0.35)';
+        g.lineWidth = 1;
+        g.strokeRect(x + 0.5, y + 0.5, cardW - 1, cardH - 1);
+
+        // Draw character scaled cleanly inside card bounds without overlapping borders or labels
+        g.save();
+        g.beginPath();
+        g.rect(x + 2, y + 2, cardW - 4, cardH - 22);
+        g.clip();
+        g.translate(x + cardW / 2 + 4, y + 84);
+        g.scale(1.18, 1.18);
+        drawBoy(g, {
+          x: 0,
+          y: 0,
+          skin: skin.id,
+          motion: { from: 0, to: 1, elapsed: 0.11, duration: 0.22 },
+          distance: 0.5,
+          speed: 7,
+          climbing: true,
+          time: 0,
+          reduced: true,
+        }, '#efede8', '#10100f');
+        g.restore();
+
+        g.fillStyle = '#efede8';
+        g.font = 'bold 8.5px monospace';
+        g.textAlign = 'center';
+        g.fillText(skin.name.toUpperCase(), x + cardW / 2, y + cardH - 9);
+      });
+
+      return c;
+    }
+
+    const scenes = [
+      captureTowerScene({ step: 24, time: 3.8, skin: 'traveller', moving: true }),
+      captureOutdoorScene(),
+      captureTowerScene({ step: 540, time: 5.1, skin: 'knight', moving: true }),
+      captureTowerScene({ step: 100, time: 6.4, skin: 'pilgrim', moving: false, seat: 1 }),
+      captureCloaksShowcase(),
+    ];
+
+    function roundedRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    function composeSlide(sceneCanvas, text, fmt) {
+      const out = document.createElement('canvas');
+      out.width = fmt.w;
+      out.height = fmt.h;
+      const ctx = out.getContext('2d');
+
+      // Deep monochrome backdrop
+      ctx.fillStyle = '#10100f';
+      ctx.fillRect(0, 0, fmt.w, fmt.h);
+
+      // Subtle top vignette / radial glow behind title
+      const grad = ctx.createRadialGradient(fmt.w / 2, fmt.h * 0.14, 20, fmt.w / 2, fmt.h * 0.14, fmt.w * 0.72);
+      grad.addColorStop(0, 'rgba(239, 237, 232, 0.08)');
+      grad.addColorStop(1, 'rgba(16, 16, 15, 0)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, fmt.w, fmt.h);
+
+      // Typography
+      const scale = fmt.w / 1290;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+
+      ctx.fillStyle = '#a6a39b';
+      ctx.font = `600 ${Math.round(32 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.fillText(text.kicker, fmt.w / 2, Math.round(fmt.h * 0.048));
+
+      ctx.fillStyle = '#efede8';
+      const titleSize = Math.round(104 * scale);
+      ctx.font = `500 ${titleSize}px Georgia, "Times New Roman", serif`;
+      const lines = text.title.split('\n');
+      let ty = Math.round(fmt.h * 0.082);
+      for (const line of lines) {
+        ctx.fillText(line, fmt.w / 2, ty);
+        ty += Math.round(titleSize * 1.08);
+      }
+
+      ctx.fillStyle = '#b4b1a8';
+      ctx.font = `400 ${Math.round(38 * scale)}px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+      ctx.fillText(text.sub, fmt.w / 2, ty + Math.round(24 * scale));
+
+      // Phone frame housing crisp nearest-neighbor game canvas
+      const frameTop = ty + Math.round(115 * scale);
+      const frameBottom = fmt.h - Math.round(74 * scale);
+      const availH = frameBottom - frameTop;
+      const aspect = sceneCanvas.width / sceneCanvas.height;
+      let screenH = availH;
+      let screenW = Math.round(screenH * aspect);
+      const maxW = Math.round(fmt.w * 0.82);
+      if (screenW > maxW) {
+        screenW = maxW;
+        screenH = Math.round(screenW / aspect);
+      }
+      const screenX = Math.round((fmt.w - screenW) / 2);
+      const screenY = Math.round(frameTop + (availH - screenH) / 2);
+      const bezel = Math.round(22 * scale);
+      const radius = Math.round(72 * scale);
+
+      // Outer bezel
+      ctx.save();
+      roundedRect(ctx, screenX - bezel, screenY - bezel, screenW + bezel * 2, screenH + bezel * 2, radius + bezel * 0.6);
+      ctx.fillStyle = '#1b1b19';
+      ctx.fill();
+      ctx.lineWidth = Math.max(2, Math.round(4 * scale));
+      ctx.strokeStyle = 'rgba(239, 237, 232, 0.28)';
+      ctx.stroke();
+      ctx.restore();
+
+      // Clipped crisp pixel-art screen
+      ctx.save();
+      roundedRect(ctx, screenX, screenY, screenW, screenH, radius);
+      ctx.clip();
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(sceneCanvas, screenX, screenY, screenW, screenH);
+      ctx.restore();
+
+      return out;
+    }
+
+    function downloadCanvas(canvas, filename) {
+      const a = document.createElement('a');
+      a.download = filename;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    }
+
+    const grid = document.getElementById('grid');
+    const formatSel = document.getElementById('format');
+    const langSel = document.getElementById('lang');
+    let currentCanvases = [];
+
+    function renderAll() {
+      const fmt = FORMATS[formatSel.value];
+      const lang = langSel.value;
+      const texts = COPY[lang];
+      grid.innerHTML = '';
+      currentCanvases = [];
+
+      texts.forEach((text, i) => {
+        const canvas = composeSlide(scenes[i], text, fmt);
+        const filename = `hollow-spire-${fmt.label}-${lang}-${text.id}.png`;
+        currentCanvases.push({ canvas, filename });
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.appendChild(canvas);
+
+        const foot = document.createElement('div');
+        foot.className = 'card-foot';
+        const label = document.createElement('span');
+        label.className = 'card-title';
+        label.textContent = `${i + 1}. ${text.id} (${fmt.w}×${fmt.h})`;
+        const btn = document.createElement('button');
+        btn.textContent = 'Download PNG';
+        btn.addEventListener('click', () => downloadCanvas(canvas, filename));
+        foot.append(label, btn);
+        card.appendChild(foot);
+        grid.appendChild(card);
+      });
+    }
+
+    document.getElementById('download-all').addEventListener('click', () => {
+      currentCanvases.forEach(({ canvas, filename }, idx) => {
+        setTimeout(() => downloadCanvas(canvas, filename), idx * 180);
+      });
+    });
+
+    document.getElementById('download-both').addEventListener('click', () => {
+      const fmt = FORMATS[formatSel.value];
+      const jobs = [];
+      for (const lang of ['en', 'de']) {
+        COPY[lang].forEach((text, i) => {
+          jobs.push({
+            canvas: composeSlide(scenes[i], text, fmt),
+            filename: `hollow-spire-${fmt.label}-${lang}-${text.id}.png`,
+          });
+        });
+      }
+      jobs.forEach(({ canvas, filename }, idx) => {
+        setTimeout(() => downloadCanvas(canvas, filename), idx * 180);
+      });
+    });
+
+    formatSel.addEventListener('change', renderAll);
+    langSel.addEventListener('change', renderAll);
+    renderAll();
+  </script>
+</body>
+</html>
